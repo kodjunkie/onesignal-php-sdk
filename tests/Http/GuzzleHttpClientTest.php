@@ -196,6 +196,23 @@ class GuzzleHttpClientTest extends TestCase
     }
 
     /**
+     * Guzzle's `auth` option is not a header: left alone, a client-level default replaces the SDK's key.
+     * @throws OneSignalException
+     */
+    public function test_a_client_level_auth_default_does_not_replace_the_sdk_key()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $guzzle = $this->guzzle($mock, $history, ['auth' => ['developer', 'secret']]);
+        $client = (new GuzzleHttpClient($guzzle))->withAuthKey('SDKKEY');
+
+        $client->get('apps');
+
+        $this->assertCount(1, $history);
+        $this->assertSame('Basic SDKKEY', $history[0]['request']->getHeaderLine('Authorization'));
+    }
+
+    /**
      * @throws OneSignalException
      */
     public function test_a_custom_base_uri_is_used()

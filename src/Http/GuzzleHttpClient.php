@@ -122,6 +122,7 @@ class GuzzleHttpClient implements ClientInterface
     {
         $options['base_uri'] = $this->baseUri;
         $options['http_errors'] = true;
+        $options['auth'] = null; // a client-level default must not replace the key below
         $options['headers'] = [
             'Accept' => 'application/json',
             'Content-Type' => 'application/json',
