@@ -18,19 +18,17 @@ jobs:
     name: PHP ${{ matrix.php }}${{ matrix.phpunit != '' && format(' (PHPUnit {0})', matrix.phpunit) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # A leg marked experimental may fail without failing the matrix result.
-    continue-on-error: ${{ matrix.experimental }}
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { php: '8.2', phpunit: '',      config: phpunit.xml,    experimental: false }
-          - { php: '8.3', phpunit: '',      config: phpunit.xml,    experimental: false }
-          - { php: '8.4', phpunit: '',      config: phpunit.xml,    experimental: false }
-          - { php: '8.5', phpunit: '',      config: phpunit.xml,    experimental: false }
-          - { php: '8.2', phpunit: '^10.5', config: phpunit.10.xml, experimental: false }
-          - { php: '8.6', phpunit: '',      config: phpunit.xml,    experimental: false }
+          - { php: '8.2', phpunit: '' }
+          - { php: '8.3', phpunit: '' }
+          - { php: '8.4', phpunit: '' }
+          - { php: '8.5', phpunit: '' }
+          - { php: '8.2', phpunit: '^10.5' }
+          - { php: '8.6', phpunit: '' }
 
     steps:
       - uses: actions/checkout@v7
@@ -69,14 +67,15 @@ jobs:
             printf '%s\n' "$out" | grep -v '^No syntax errors detected'; exit 1
           fi
 
-      - name: Run test suite
-        run: vendor/bin/phpunit --configuration ${{ matrix.config }}
+      - name: Run test suite   # picks phpunit.10.xml or phpunit.xml from the installed PHPUnit major
+        run: composer test
 
   ci:
     name: CI
     if: always()
     needs: [tests]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Fail unless the whole matrix passed
         run: |
