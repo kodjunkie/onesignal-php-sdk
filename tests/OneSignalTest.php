@@ -11,7 +11,10 @@ use Kodjunkie\OnesignalPhpSdk\Endpoints\Notification;
 use Kodjunkie\OnesignalPhpSdk\Endpoints\Segment;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
+use Kodjunkie\OnesignalPhpSdk\Endpoints\Endpoint;
+use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
+use Kodjunkie\OnesignalPhpSdk\Service;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
 use PHPUnit\Framework\TestCase;
 
@@ -141,10 +144,75 @@ class OneSignalTest extends TestCase
     }
 
     /**
+     * @throws OneSignalException
+     */
+    public function test_every_endpoint_uses_the_client_passed_to_the_constructor()
+    {
+        $client = \Mockery::mock(ClientInterface::class);
+        $client->expects()->withAuthKey('org-key')->once()->andReturn($client);
+        $client->expects()->withAuthKey('rest-key')->times(3)->andReturn($client);
+        $client->expects()->get('apps')->once()->andReturn('apps-body');
+        $client->expects()->get('players', ['app_id' => 'app-1', 'limit' => 300, 'offset' => 0])
+            ->once()->andReturn('devices-body');
+        $client->expects()->get('notifications', ['app_id' => 'app-1', 'limit' => 50, 'offset' => 0])
+            ->once()->andReturn('notifications-body');
+        $client->expects()->delete('apps/app-1/segments/seg-1')->once()->andReturn('segment-body');
+
+        $oneSignal = new OneSignal(
+            ['api_key' => 'rest-key', 'auth_key' => 'org-key', 'app_id' => 'app-1'],
+            $client
+        );
+        $property = new \ReflectionProperty(Endpoint::class, 'client');
+        $app = $oneSignal->app();
+        $device = $oneSignal->device();
+        $notification = $oneSignal->notification();
+        $segment = $oneSignal->segment();
+
+        foreach ([$app, $device, $notification, $segment] as $endpoint) {
+            $this->assertSame($client, $property->getValue($endpoint));
+        }
+        $this->assertSame('apps-body', $app->getAll());
+        $this->assertSame('devices-body', $device->getAll());
+        $this->assertSame('notifications-body', $notification->getAll());
+        $this->assertSame('segment-body', $segment->delete('seg-1'));
+    }
+
+    public function test_without_a_client_the_guzzle_client_is_used()
+    {
+        $config = ['api_key' => '1234', 'auth_key' => '4321'];
+        $property = new \ReflectionProperty(Service::class, 'client');
+
+        $this->assertInstanceOf(GuzzleHttpClient::class, $property->getValue(new OneSignal($config)));
+        $this->assertInstanceOf(GuzzleHttpClient::class, $property->getValue(new OneSignal($config, null)));
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_null_key_fails_as_in_v1()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $shared = new GuzzleHttpClient(new Client(['handler' => $stack]));
+        $oneSignal = new OneSignal(['api_key' => null, 'auth_key' => 'org-key'], $shared);
+
+        try {
+            $oneSignal->device()->getAll();
+            $this->fail('A null api_key must fail when the endpoint attaches it.');
+        } catch (\TypeError $error) {
+            $this->assertStringContainsString('withAuthKey()', $error->getMessage());
+            $this->assertCount(0, $history);
+        }
+    }
+
+    /**
      * This method is called after each test.
      */
     public function tearDown(): void
     {
         $this->oneSignal = null;
+        \Mockery::close();
     }
 }

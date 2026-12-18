@@ -1,0 +1,282 @@
+<?php
+
+namespace Http;
+
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\ServerException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
+use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
+use PHPUnit\Framework\TestCase;
+
+class GuzzleHttpClientTest extends TestCase
+{
+    /**
+     * Build a Guzzle client whose only transport is the given mock, recording every request in $history.
+     * @param MockHandler $mock
+     * @param array $history
+     * @param array $options extra Guzzle client options, placed after the handler
+     * @return Client
+     */
+    private function guzzle(MockHandler $mock, array &$history, array $options = []): Client
+    {
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+
+        return new Client(['handler' => $stack] + $options);
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_get_sends_the_onesignal_url_query_and_basic_key()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '{"ok":true}')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('Ab1-x_Y=');
+
+        $result = $client->get('apps/abc', ['limit' => 5]);
+
+        $this->assertSame('{"ok":true}', $result);
+        $this->assertCount(1, $history);
+        $request = $history[0]['request'];
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame('https://onesignal.com/api/v1/apps/abc?limit=5', (string)$request->getUri());
+        $this->assertSame('Basic Ab1-x_Y=', $request->getHeaderLine('Authorization'));
+        $this->assertSame('application/json', $request->getHeaderLine('Accept'));
+        $this->assertSame('application/json', $request->getHeaderLine('Content-Type'));
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_post_put_and_delete_send_their_method_json_body_and_query()
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(200, [], '{"id":"1"}'),
+            new Response(200, [], '{"id":"2"}'),
+            new Response(200, [], '{"id":"3"}'),
+        ]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+        $data = ['contents' => ['en' => 'Hi']];
+
+        $this->assertSame('{"id":"1"}', $client->post('notifications', $data, ['x' => '1']));
+        $this->assertSame('{"id":"2"}', $client->put('apps/abc', $data));
+        $this->assertSame('{"id":"3"}', $client->delete('apps/abc'));
+
+        $this->assertCount(3, $history);
+        $this->assertSame(
+            ['POST', 'PUT', 'DELETE'],
+            array_map(fn(array $entry) => $entry['request']->getMethod(), $history)
+        );
+        $this->assertSame($data, json_decode((string)$history[0]['request']->getBody(), true));
+        $this->assertSame('x=1', $history[0]['request']->getUri()->getQuery());
+        $this->assertSame(
+            'https://onesignal.com/api/v1/notifications?x=1',
+            (string)$history[0]['request']->getUri()
+        );
+        $this->assertSame($data, json_decode((string)$history[1]['request']->getBody(), true));
+        $this->assertSame('https://onesignal.com/api/v1/apps/abc', (string)$history[2]['request']->getUri());
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_copies_from_one_base_send_their_own_keys_and_leave_the_base_unkeyed()
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(200, [], '[]'),
+            new Response(200, [], '[]'),
+            new Response(200, [], '[]'),
+        ]);
+        $base = new GuzzleHttpClient($this->guzzle($mock, $history));
+
+        $a = $base->withAuthKey('key-a');
+        $b = $base->withAuthKey('key-b');
+        $a2 = $base->withAuthKey('key-a');
+
+        $this->assertNotSame($base, $a);
+        $this->assertNotSame($a, $b);
+        $this->assertNotSame($a, $a2);
+
+        $a->get('apps');
+        $b->get('apps');
+        $a->get('apps');
+
+        $this->assertSame(
+            ['Basic key-a', 'Basic key-b', 'Basic key-a'],
+            array_map(fn(array $entry) => $entry['request']->getHeaderLine('Authorization'), $history)
+        );
+        $this->assertCount(0, $mock);
+
+        // The base never gained a key: it still refuses to send.
+        try {
+            $base->get('apps');
+            $this->fail('The base client must not hold a key.');
+        } catch (\TypeError $error) {
+            $this->assertCount(3, $history);
+        }
+    }
+
+    public function test_a_client_without_a_key_sends_nothing()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $client = new GuzzleHttpClient($this->guzzle($mock, $history));
+
+        try {
+            $client->get('apps');
+            $this->fail('A client that never received a key must not send a request.');
+        } catch (\TypeError $error) {
+            $this->assertStringContainsString(
+                'GuzzleHttpClient::authKey(): Return value must be of type string, null returned',
+                $error->getMessage()
+            );
+            $this->assertCount(0, $history);
+            $this->assertCount(1, $mock);
+        }
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_an_empty_key_is_sent_as_before()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('');
+
+        $client->get('apps');
+
+        $this->assertCount(1, $history);
+        $this->assertSame('Basic', $history[0]['request']->getHeaderLine('Authorization'));
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_request_url_header_and_http_errors_override_client_defaults()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]'), new Response(503, [], 'down')]);
+        $guzzle = $this->guzzle($mock, $history, [
+            'base_uri' => 'https://evil.example/',
+            'http_errors' => false,
+            'headers' => [
+                'Authorization' => 'Bearer hostile',
+                'Accept' => 'text/html',
+                'X-Developer' => 'kept',
+            ],
+        ]);
+        $client = (new GuzzleHttpClient($guzzle))->withAuthKey('key');
+
+        $client->get('apps');
+
+        $this->assertCount(1, $history);
+        $request = $history[0]['request'];
+        $this->assertSame('https://onesignal.com/api/v1/apps', (string)$request->getUri());
+        $this->assertSame('Basic key', $request->getHeaderLine('Authorization'));
+        $this->assertSame('application/json', $request->getHeaderLine('Accept'));
+        $this->assertSame('kept', $request->getHeaderLine('X-Developer'));
+
+        try {
+            $client->get('apps');
+            $this->fail('A 503 must throw even when the developer client sets http_errors to false.');
+        } catch (OneSignalException $exception) {
+            $this->assertInstanceOf(ServerException::class, $exception->getPrevious());
+        }
+        $this->assertCount(2, $history);
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_custom_base_uri_is_used()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history), 'https://api.onesignal.com/'))
+            ->withAuthKey('key');
+
+        $client->get('apps');
+
+        $this->assertSame('https://api.onesignal.com/apps', (string)$history[0]['request']->getUri());
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_404_body_is_returned_as_before()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(404, [], '{"errors":["Not Found"]}')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        $this->assertSame('{"errors":["Not Found"]}', $client->get('apps/missing'));
+        $this->assertCount(1, $history);
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_5xx_response_is_wrapped_in_a_onesignal_exception()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(500, [], 'boom')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        try {
+            $client->get('apps');
+            $this->fail('A 5xx response must throw.');
+        } catch (OneSignalException $exception) {
+            $this->assertInstanceOf(ServerException::class, $exception->getPrevious());
+            $this->assertSame(500, $exception->getCode());
+        }
+    }
+
+    public function test_a_network_failure_is_wrapped_in_a_onesignal_exception()
+    {
+        $history = [];
+        $mock = new MockHandler([new ConnectException('Connection refused', new Request('GET', 'apps'))]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        $this->expectException(OneSignalException::class);
+        try {
+            $client->get('apps');
+        } catch (OneSignalException $exception) {
+            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+            throw $exception;
+        }
+    }
+
+    public function test_an_exhausted_mock_queue_throws_instead_of_reaching_the_network()
+    {
+        $history = [];
+        $mock = new MockHandler([]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        $this->expectException(\OutOfBoundsException::class);
+        $client->get('apps');
+    }
+
+    public function test_default_construction_targets_onesignal_with_a_30_second_timeout()
+    {
+        $client = new GuzzleHttpClient();
+
+        $guzzle = (new \ReflectionProperty(GuzzleHttpClient::class, 'client'))->getValue($client);
+        $baseUri = (new \ReflectionProperty(GuzzleHttpClient::class, 'baseUri'))->getValue($client);
+        $config = (new \ReflectionProperty(Client::class, 'config'))->getValue($guzzle);
+
+        $this->assertInstanceOf(Client::class, $guzzle);
+        $this->assertSame(30, $config['timeout']);
+        $this->assertSame('https://onesignal.com/api/v1/', $baseUri);
+        $this->assertSame(GuzzleHttpClient::BASE_URI, $baseUri);
+    }
+}
