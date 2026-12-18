@@ -2,32 +2,83 @@ name: tests
 
 on:
   push:
-    branches: [ master ]
+    branches: [master, dev]
   pull_request:
-    branches: [ master ]
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-
+  tests:
+    name: PHP ${{ matrix.php }}${{ matrix.phpunit != '' && format(' (PHPUnit {0})', matrix.phpunit) || '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A leg marked experimental may fail without failing the matrix result.
+    continue-on-error: ${{ matrix.experimental }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.2', phpunit: '',      config: phpunit.xml,    experimental: false }
+          - { php: '8.3', phpunit: '',      config: phpunit.xml,    experimental: false }
+          - { php: '8.4', phpunit: '',      config: phpunit.xml,    experimental: false }
+          - { php: '8.5', phpunit: '',      config: phpunit.xml,    experimental: false }
+          - { php: '8.2', phpunit: '^10.5', config: phpunit.10.xml, experimental: false }
+          - { php: '8.6', phpunit: '',      config: phpunit.xml,    experimental: true }
 
     steps:
-    - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
 
-    - name: Validate composer.json and composer.lock
-      run: composer validate --strict
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
 
-    - name: Cache Composer packages
-      id: composer-cache
-      uses: actions/cache@v2
-      with:
-        path: vendor
-        key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-php-
+      - name: Validate composer.json
+        run: composer validate --strict
 
-    - name: Install dependencies
-      run: composer install --prefer-dist --no-progress
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
-    - name: Run test suite
-      run: composer run-script test
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-phpunit${{ matrix.phpunit }}-${{ hashFiles('composer.json') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php${{ matrix.php }}-phpunit${{ matrix.phpunit }}-
+
+      - name: Force the PHPUnit major for this leg
+        if: matrix.phpunit != ''
+        run: composer require --dev --no-update "phpunit/phpunit:${{ matrix.phpunit }}"
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-interaction --no-progress
+
+      - name: Lint SDK sources with every error level on   # catches compile-time deprecations in files no test loads
+        run: |
+          out=$(find src -name '*.php' -print0 | xargs -0 -n1 php -d error_reporting=-1 -d display_errors=1 -l 2>&1) || { echo "$out"; exit 1; }
+          if printf '%s\n' "$out" | grep -v '^No syntax errors detected' | grep -q .; then
+            printf '%s\n' "$out" | grep -v '^No syntax errors detected'; exit 1
+          fi
+
+      - name: Run test suite
+        run: vendor/bin/phpunit --configuration ${{ matrix.config }}
+
+  ci:
+    name: CI
+    if: always()
+    needs: [tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless the whole matrix passed
+        run: |
+          echo "tests matrix result: ${{ needs.tests.result }}"
+          test "${{ needs.tests.result }}" = "success"

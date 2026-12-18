@@ -5,3 +5,5 @@
 .gitignore             export-ignore
 onesignal.png          export-ignore
 phpunit.xml            export-ignore
+phpunit.10.xml         export-ignore
+/.planning/            export-ignore
