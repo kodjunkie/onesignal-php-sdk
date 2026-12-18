@@ -33,7 +33,8 @@ class GuzzleHttpClient implements ClientInterface
     public function __construct(?\GuzzleHttp\ClientInterface $client = null, ?string $baseUri = null)
     {
         $this->client = $client ?? new Client(['timeout' => 30]);
-        $this->baseUri = $baseUri ?? self::BASE_URI;
+        // Guzzle drops the last path segment of a base URI that has no trailing slash.
+        $this->baseUri = rtrim($baseUri ?? self::BASE_URI, '/') . '/';
     }
 
     /**

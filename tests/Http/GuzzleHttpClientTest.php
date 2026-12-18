@@ -230,6 +230,21 @@ class GuzzleHttpClientTest extends TestCase
     /**
      * @throws OneSignalException
      */
+    public function test_a_custom_base_uri_without_a_trailing_slash_keeps_its_last_path_segment()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history), 'https://api.example.com/v1'))
+            ->withAuthKey('key');
+
+        $client->get('apps');
+
+        $this->assertSame('https://api.example.com/v1/apps', (string)$history[0]['request']->getUri());
+    }
+
+    /**
+     * @throws OneSignalException
+     */
     public function test_a_404_body_is_returned_as_before()
     {
         $history = [];
