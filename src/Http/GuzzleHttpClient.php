@@ -51,7 +51,7 @@ class GuzzleHttpClient implements ClientInterface
 
     /**
      * Return the key this copy sends. A copy that never received a key fails here with a TypeError
-     * before any request is sent, as v1 did. Phase 2 replaces this with a credential error.
+     * before any request is sent, as v1 did.
      * @return string
      */
     private function authKey(): string
