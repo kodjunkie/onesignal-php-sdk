@@ -31,7 +31,7 @@ class Device extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/view-devices
      */
-    public function getAll(string $appId = null, int $limit = 300, int $offset = 0): string
+    public function getAll(?string $appId = null, int $limit = 300, int $offset = 0): string
     {
         return $this->client()->get('players', [
             'app_id' => $this->getAppId($appId),
@@ -49,7 +49,7 @@ class Device extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/view-device
      */
-    public function get(string $playerId, string $appId = null, string $emailAuthHash = null): string
+    public function get(string $playerId, ?string $appId = null, ?string $emailAuthHash = null): string
     {
         $path = is_null($emailAuthHash) ? $playerId : $playerId . '/' . $emailAuthHash;
         return $this->client()->get('players/' . $path, ['app_id' => $this->getAppId($appId)]);
@@ -92,7 +92,7 @@ class Device extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/delete-user-record
      */
-    public function delete(string $playerId, string $appId = null): string
+    public function delete(string $playerId, ?string $appId = null): string
     {
         return $this->client()->delete('players/' . $playerId, ['app_id' => $this->getAppId($appId)]);
     }
@@ -105,7 +105,7 @@ class Device extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/csv-export
      */
-    public function export(string $appId = null, array $body = []): string
+    public function export(?string $appId = null, array $body = []): string
     {
         return $this->client()->post('players/csv_export', $body, ['app_id' => $this->getAppId($appId)]);
     }

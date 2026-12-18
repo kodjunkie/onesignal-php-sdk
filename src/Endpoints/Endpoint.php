@@ -40,7 +40,7 @@ abstract class Endpoint
      * @return string
      * @throws InvalidArgumentException
      */
-    final protected function getAppId(string $appId = null): string
+    final protected function getAppId(?string $appId = null): string
     {
         if (!$appId && !$this->config['app_id'])
             throw new InvalidArgumentException('Missing required parameter [app_id].');

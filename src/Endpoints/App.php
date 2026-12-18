@@ -24,7 +24,7 @@ class App extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/view-an-app
      */
-    public function get(string $appId = null): string
+    public function get(?string $appId = null): string
     {
         return $this->client()->get('apps/' . $this->getAppId($appId));
     }
@@ -48,7 +48,7 @@ class App extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/update-an-app
      */
-    public function update(array $body, string $appId = null): string
+    public function update(array $body, ?string $appId = null): string
     {
         return $this->client()->put('apps/' . $this->getAppId($appId), $body);
     }
@@ -61,7 +61,7 @@ class App extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/view-outcomes
      */
-    public function outcomes(string $appId = null, array $params = []): string
+    public function outcomes(?string $appId = null, array $params = []): string
     {
         return parent::client()->get('apps/' . $this->getAppId($appId) . '/outcomes', $params);
     }
@@ -75,7 +75,7 @@ class App extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/edit-tags-with-external-user-id
      */
-    public function updateTags(array $tags, string $externalUserId, string $appId = null): string
+    public function updateTags(array $tags, string $externalUserId, ?string $appId = null): string
     {
         return $this->client()->put('apps/' . $this->getAppId($appId) . '/users/' . $externalUserId, [
             'tags' => $tags

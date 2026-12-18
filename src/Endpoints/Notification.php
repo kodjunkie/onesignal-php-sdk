@@ -25,7 +25,7 @@ class Notification extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/view-notifications
      */
-    public function getAll(string $appId = null, int $limit = 50, int $offset = 0, int $kind = null): string
+    public function getAll(?string $appId = null, int $limit = 50, int $offset = 0, ?int $kind = null): string
     {
         $kindArr = is_null($kind) ? [] : ['kind' => $kind];
         return $this->client()->get('notifications', array_merge([
@@ -43,7 +43,7 @@ class Notification extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/view-notification
      */
-    public function get(string $notificationId, string $appId = null): string
+    public function get(string $notificationId, ?string $appId = null): string
     {
         return $this->client()->get('notifications/' . $notificationId, ['app_id' => $this->getAppId($appId)]);
     }
@@ -70,7 +70,7 @@ class Notification extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/cancel-notification
      */
-    public function cancel(string $notificationId, string $appId = null): string
+    public function cancel(string $notificationId, ?string $appId = null): string
     {
         return $this->client()->delete('notifications/' . $notificationId, ['app_id' => $this->getAppId($appId)]);
     }
@@ -85,7 +85,7 @@ class Notification extends Endpoint
      * @throws InvalidArgumentException
      * @see https://documentation.onesignal.com/reference/notification-history
      */
-    public function history(string $notificationId, string $email, string $event, string $appId = null): string
+    public function history(string $notificationId, string $email, string $event, ?string $appId = null): string
     {
         return $this->client()->post('notifications/' . $notificationId . '/history', [
             'app_id' => $this->getAppId($appId),
