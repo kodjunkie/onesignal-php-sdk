@@ -9,27 +9,53 @@ use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 
 class GuzzleHttpClient implements ClientInterface
 {
+    public const BASE_URI = 'https://onesignal.com/api/v1/';
+
+    /**
+     * @var \GuzzleHttp\ClientInterface
+     */
+    private readonly \GuzzleHttp\ClientInterface $client;
+
+    /**
+     * @var string
+     */
+    private readonly string $baseUri;
+
     /**
      * @var string
      */
     private $authKey;
 
     /**
-     * @return string
+     * @param \GuzzleHttp\ClientInterface|null $client
+     * @param string|null $baseUri
      */
-    public function getAuthKey(): string
+    public function __construct(?\GuzzleHttp\ClientInterface $client = null, ?string $baseUri = null)
     {
-        return $this->authKey;
+        $this->client = $client ?? new Client(['timeout' => 30]);
+        $this->baseUri = $baseUri ?? self::BASE_URI;
     }
 
     /**
-     * @param string $authKey
-     * @return ClientInterface
+     * Return a copy of this client that sends the given key. The instance it is called on is not changed.
+     * @param string $key
+     * @return static
      */
-    public function setAuthKey(string $authKey): ClientInterface
+    public function withAuthKey(string $key): static
     {
-        $this->authKey = $authKey;
-        return $this;
+        $copy = clone $this;
+        $copy->authKey = $key;
+        return $copy;
+    }
+
+    /**
+     * Return the key this copy sends. A copy that never received a key fails here with a TypeError
+     * before any request is sent, as v1 did. Phase 2 replaces this with a credential error.
+     * @return string
+     */
+    private function authKey(): string
+    {
+        return $this->authKey;
     }
 
     /**
@@ -85,23 +111,6 @@ class GuzzleHttpClient implements ClientInterface
     }
 
     /**
-     * Initialize the client
-     * @return Client
-     */
-    private function client(): Client
-    {
-        return new Client([
-            'base_uri' => 'https://onesignal.com/api/v1/',
-            'timeout' => 30,
-            'headers' => [
-                "Accept" => "application/json",
-                "Content-Type" => "application/json",
-                "Authorization" => "Basic " . $this->getAuthKey(),
-            ]
-        ]);
-    }
-
-    /**
      * Make the request
      * @param string $method
      * @param string $uri
@@ -111,8 +120,16 @@ class GuzzleHttpClient implements ClientInterface
      */
     private function request(string $method, string $uri, array $options = []): string
     {
+        $options['base_uri'] = $this->baseUri;
+        $options['http_errors'] = true;
+        $options['headers'] = [
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+            'Authorization' => 'Basic ' . $this->authKey(),
+        ];
+
         try {
-            $request = $this->client()->request($method, $uri, $options);
+            $request = $this->client->request($method, $uri, $options);
             $response = $request->getBody()->getContents();
         } catch (ClientException $exception) {
             $response = $exception->getResponse()->getBody()->getContents();

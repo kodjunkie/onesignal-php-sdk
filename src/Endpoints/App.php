@@ -87,6 +87,6 @@ class App extends Endpoint
      */
     protected function client(): ClientInterface
     {
-        return $this->client->setAuthKey($this->config['auth_key']);
+        return $this->client->withAuthKey($this->config['auth_key']);
     }
 }

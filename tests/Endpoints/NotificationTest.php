@@ -33,7 +33,7 @@ class NotificationTest extends TestCase
         $this->client = \Mockery::mock(ClientInterface::class);
         $this->notification = new Notification($this->client, $this->config);
 
-        $this->client->expects()->setAuthKey($this->config['api_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['api_key'])->once()->andReturn($this->client);
     }
 
     public function test_it_can_get_all_notifications()

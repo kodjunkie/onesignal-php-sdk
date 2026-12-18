@@ -5,14 +5,11 @@ namespace Kodjunkie\OnesignalPhpSdk\Http;
 interface ClientInterface
 {
     /**
-     * @return string
+     * Return a copy of this client that sends the given key. The instance it is called on is not changed.
+     * @param string $key
+     * @return static
      */
-    public function getAuthKey(): string;
-
-    /**
-     * @param string $authKey
-     */
-    public function setAuthKey(string $authKey): ClientInterface;
+    public function withAuthKey(string $key): static;
 
     /**
      * @param string $url

@@ -32,7 +32,7 @@ abstract class Endpoint
      */
     protected function client(): ClientInterface
     {
-        return $this->client->setAuthKey($this->config['api_key']);
+        return $this->client->withAuthKey($this->config['api_key']);
     }
 
     /**
