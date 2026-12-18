@@ -1,3 +1,6 @@
-/.planning
 /vendor
 composer.lock
+
+skills-lock.json
+/.agents
+/.planning
