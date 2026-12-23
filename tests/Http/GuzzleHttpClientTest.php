@@ -12,8 +12,11 @@ use GuzzleHttp\Psr7\Response;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotFoundException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\RateLimitException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\ServerException;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class GuzzleHttpClientTest extends TestCase
@@ -191,7 +194,7 @@ class GuzzleHttpClientTest extends TestCase
         try {
             $client->get('apps');
             $this->fail('A 503 must throw the SDK exception even when the developer client sets http_errors to true.');
-        } catch (ApiException $exception) {
+        } catch (ServerException $exception) {
             $this->assertSame(503, $exception->getStatusCode());
             $this->assertNull($exception->getPrevious());
         }
@@ -302,7 +305,7 @@ class GuzzleHttpClientTest extends TestCase
     /**
      * @throws OneSignalException
      */
-    public function test_a_5xx_response_is_wrapped_in_a_onesignal_exception()
+    public function test_a_5xx_response_throws_a_server_exception()
     {
         $history = [];
         $mock = new MockHandler([new Response(500, [], 'boom')]);
@@ -311,11 +314,60 @@ class GuzzleHttpClientTest extends TestCase
         try {
             $client->get('apps');
             $this->fail('A 5xx response must throw.');
-        } catch (ApiException $exception) {
+        } catch (ServerException $exception) {
             $this->assertSame(500, $exception->getStatusCode());
             $this->assertSame(500, $exception->getCode());
             $this->assertNull($exception->getPrevious());
         }
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_429_exposes_retry_after_and_is_not_retried()
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(429, ['Retry-After' => '60'], '{"errors":["API rate limit exceeded"],"limit":"API Per App"}'),
+            new Response(200, [], '{"ok":true}'),
+        ]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        try {
+            $client->get('apps');
+            $this->fail('A 429 must throw.');
+        } catch (RateLimitException $exception) {
+            $this->assertSame(60, $exception->getRetryAfter());
+            $this->assertSame(60, $exception->getRetryAfter());
+        }
+        $this->assertCount(1, $history);
+        $this->assertCount(1, $mock);
+    }
+
+    /**
+     * @return array<string, array{int, string}>
+     */
+    public static function successResponses(): array
+    {
+        return [
+            'status 200' => [200, '{"id":"1"}'],
+            'status 202' => [202, '{"success":true}'],
+            'status 204' => [204, ''],
+            'status 299' => [299, '{"ok":true}'],
+        ];
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    #[DataProvider('successResponses')]
+    public function test_every_2xx_status_returns_the_body(int $status, string $body)
+    {
+        $history = [];
+        $mock = new MockHandler([new Response($status, [], $body)]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        $this->assertSame($body, $client->get('apps'));
     }
 
     public function test_a_network_failure_is_wrapped_in_a_onesignal_exception()

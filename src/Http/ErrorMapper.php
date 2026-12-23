@@ -3,7 +3,12 @@
 namespace Kodjunkie\OnesignalPhpSdk\Http;
 
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\AuthenticationException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\BadRequestException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotFoundException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\PermissionException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\RateLimitException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\ServerException;
 
 final class ErrorMapper
 {
@@ -26,7 +31,15 @@ final class ErrorMapper
         if (!is_array($errors))
             $errors = is_string($errors) && $errors !== '' ? [$errors] : [];
 
-        $class = $status === 404 ? NotFoundException::class : ApiException::class;
+        $class = match (true) {
+            $status === 400, $status === 422 => BadRequestException::class,
+            $status === 401 => AuthenticationException::class,
+            $status === 403 => PermissionException::class,
+            $status === 404 => NotFoundException::class,
+            $status === 429 => RateLimitException::class,
+            $status >= 500 && $status <= 599 => ServerException::class,
+            default => ApiException::class,
+        };
 
         return new $class(self::message($status, $errors, $decoded['error'] ?? null), $status, $errors, $body, $headers);
     }
