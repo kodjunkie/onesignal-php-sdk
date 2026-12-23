@@ -87,9 +87,15 @@ abstract class Endpoint
     /**
      * @param string $name
      * @return string the config value, or an empty string when it is absent or null
+     * @throws InvalidConfigurationException when the value cannot be read as a string
      */
     private function configValue(string $name): string
     {
-        return (string)($this->config->getValue()[$name] ?? '');
+        $value = $this->config->getValue()[$name] ?? '';
+
+        if (!is_scalar($value) && !$value instanceof \Stringable)
+            throw new InvalidConfigurationException("The config value [$name] must be a string.");
+
+        return (string)$value;
     }
 }

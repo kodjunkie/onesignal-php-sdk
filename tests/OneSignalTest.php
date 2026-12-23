@@ -124,6 +124,14 @@ class OneSignalTest extends TestCase
         }
     }
 
+    public function test_a_key_that_is_not_a_string_is_refused()
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('The config value [api_key] must be a string.');
+
+        (new OneSignal(['api_key' => ['key'], 'app_id' => 'app-1']))->device()->getAll();
+    }
+
     /**
      * @throws OneSignalException
      */

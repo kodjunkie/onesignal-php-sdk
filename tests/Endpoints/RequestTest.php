@@ -279,11 +279,15 @@ class RequestTest extends TestCase
         $oneSignal = $this->oneSignal($history, ['app_id' => $configured] + self::CONFIG);
         $body += ['language' => 'en'];
 
-        if ($expected === null)
-            $this->expectException(InvalidArgumentException::class);
+        try {
+            $call($oneSignal, $body);
+        } catch (InvalidArgumentException $exception) {
+            $this->assertNull($expected, $exception->getMessage());
+            $this->assertCount(0, $history);
+            return;
+        }
 
-        $call($oneSignal, $body);
-
+        $this->assertNotNull($expected, 'The call must be rejected.');
         $this->assertCount(1, $history);
         $this->assertSame(
             ['app_id' => $expected, 'language' => 'en'],
