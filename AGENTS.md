@@ -1,22 +1,22 @@
 # OneSignal PHP SDK
 
-PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in plain PHP, with Laravel and Lumen integration. Current work is the next major version: hardening, dependency upgrades and wider Laravel support.
+PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in plain PHP, with Laravel integration. Current work is the next major version: hardening, dependency upgrades and wider Laravel support.
 
 **Core value:** a call either succeeds or fails loudly. API errors must never reach the caller disguised as a successful response.
 
 ## Constraints
 
 - PHP 8.2 minimum.
-- Target range is Laravel 10 to 13 and Guzzle `^7.8.2 || ^8.0`. `composer.json` still has the older, wider ranges. Do not rely on APIs removed in Guzzle 8.
+- Target range is Laravel 10 to 13 and Guzzle `^7.8.2 || ^8.0`. Do not rely on APIs removed in Guzzle 8.
 - Breaking changes ship only in the new major version. `1.x` holds the current major; `master` is the default branch; work happens on `dev`.
 - Existing endpoints only, no new OneSignal API surface.
 - Settle which key an endpoint needs, and how an HTTP 200 with an empty `id` behaves, by live API calls with keys the maintainer provides, not from docs alone.
 
 ## Commands
 
-- `composer test` runs the suite. `tests/run.php` picks `phpunit.10.xml` or `phpunit.xml` from the installed PHPUnit major; keep the two in step.
-- `composer test -- --filter <name>` runs a subset.
-- CI also runs `composer validate --strict` and lints `src/` with every error level on, across PHP 8.2 to 8.6.
+- `composer test` runs the suites `core` and `laravel`. `tests/run.php` picks `phpunit.10.xml` or `phpunit.xml` from the installed PHPUnit major; keep the two in step.
+- `composer test -- --filter <name>` runs a subset. The Laravel tests live in `tests/Laravel`, use Testbench, and run alone with `composer test -- --testsuite laravel`.
+- CI tests Laravel 10 to 13 on PHP 8.2 to 8.6, plus the lowest versions, Guzzle 7 on Laravel 13 and no Laravel. It also runs `composer validate --strict` and lints `src/` with every error level on.
 
 ## Architecture
 
