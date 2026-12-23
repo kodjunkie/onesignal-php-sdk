@@ -3,6 +3,7 @@
 namespace Http;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\MockHandler;
@@ -183,7 +184,7 @@ class GuzzleHttpClientTest extends TestCase
             $this->fail('A key with a line break must not be sent.');
         } catch (InvalidConfigurationException $exception) {
             $this->assertSame(
-                'The API key contains characters that are not allowed in an HTTP header.',
+                'The key given to withAuthKey() contains characters that are not allowed in an HTTP header.',
                 $exception->getMessage()
             );
             $this->assertCount(0, $history);
@@ -439,6 +440,91 @@ class GuzzleHttpClientTest extends TestCase
     }
 
     /**
+     * @throws OneSignalException
+     */
+    public function test_a_transport_message_shows_no_path_or_query()
+    {
+        $history = [];
+        $fail = static fn($request) => new ConnectException("Timed out for {$request->getUri()}", $request);
+        $oneSignal = new OneSignal(
+            ['api_key' => 'key', 'app_id' => 'app-1'],
+            new GuzzleHttpClient($this->guzzle(new MockHandler([$fail, $fail]), $history))
+        );
+        $calls = [
+            fn() => $oneSignal->device()->get('p-1', null, 'hash'),
+            fn() => $oneSignal->app()->updateTags([], 'user@mail.com'),
+        ];
+
+        foreach ($calls as $call) {
+            try {
+                $call();
+                $this->fail('A network failure must throw.');
+            } catch (TransportException $exception) {
+                $this->assertSame(
+                    'The request to OneSignal failed: Timed out for https://onesignal.com/api/v1/... ('
+                    . ConnectException::class . ')',
+                    $exception->getMessage()
+                );
+            }
+        }
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_body_that_was_cut_off_throws_a_transport_exception()
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(200, ['Content-Length' => '200'], '{"id":"","err'),
+            new Response(200, ['Content-Length' => '11'], '{"ok":true}'),
+            new Response(503, ['Content-Length' => '200'], 'dow'),
+        ]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        try {
+            $client->post('notifications', []);
+            $this->fail('A body shorter than its Content-Length must throw.');
+        } catch (TransportException $exception) {
+            $this->assertStringContainsString('cut off', $exception->getMessage());
+        }
+
+        $this->assertSame('{"ok":true}', $client->get('apps'));
+
+        // The status says more than the missing part of the body.
+        $this->expectException(ServerException::class);
+        $client->get('apps');
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_an_error_response_raised_by_middleware_keeps_its_status()
+    {
+        $raise = static fn(callable $handler) => static fn($request, array $options) => $handler($request, $options)
+            ->then(static fn($response) => throw new BadResponseException('Refused', $request, $response));
+        $stack = HandlerStack::create(new MockHandler([
+            new Response(429, ['Retry-After' => '60'], '{"errors":["API rate limit exceeded"]}'),
+            new Response(200, [], '{"id":"1"}'),
+        ]));
+        $stack->push($raise);
+        $client = (new GuzzleHttpClient(new Client(['handler' => $stack])))->withAuthKey('key');
+
+        try {
+            $client->get('apps');
+            $this->fail('A 429 must throw.');
+        } catch (RateLimitException $exception) {
+            $this->assertSame(60, $exception->getRetryAfter());
+            $this->assertSame(['API rate limit exceeded'], $exception->getErrors());
+            $this->assertNull($exception->getPrevious());
+        }
+
+        // The middleware refused a 2xx response, so it must not count as a success.
+        $this->expectException(TransportException::class);
+        $client->get('apps');
+    }
+
+    /**
      * @return array<string, array{int}>
      */
     public static function redirectStatuses(): array
@@ -527,13 +613,22 @@ class GuzzleHttpClientTest extends TestCase
         }
     }
 
+    public function test_a_dump_shows_no_credentials_from_the_base_uri()
+    {
+        $dump = print_r(new GuzzleHttpClient(null, 'https://user:secret@h.example/api'), true);
+
+        $this->assertStringContainsString('https://h.example/api/', $dump);
+        $this->assertStringNotContainsString('secret', $dump);
+    }
+
     public function test_an_exhausted_mock_queue_throws_instead_of_reaching_the_network()
     {
         $history = [];
         $mock = new MockHandler([]);
         $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
 
-        $this->expectException(\OutOfBoundsException::class);
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage(\OutOfBoundsException::class);
         $client->get('apps');
     }
 

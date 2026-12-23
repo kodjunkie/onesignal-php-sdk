@@ -7,6 +7,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Kodjunkie\OnesignalPhpSdk\Endpoints\Notification;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\AuthenticationException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
@@ -47,6 +48,29 @@ class KeyLeakTest extends TestCase
             'transport failure' => [
                 static fn(RequestInterface $request) => new ConnectException('Connection refused', $request),
                 TransportException::class,
+                'getAll',
+                [],
+            ],
+            'payload that fails to serialize' => [
+                new Response(200),
+                TransportException::class,
+                'create',
+                [['data' => new class implements JsonSerializable {
+                    public function jsonSerialize(): mixed
+                    {
+                        throw new RuntimeException('No such record');
+                    }
+                }]],
+            ],
+            'warning turned into an exception inside Guzzle' => [
+                static fn() => throw new ErrorException('fopen(): failed'),
+                TransportException::class,
+                'getAll',
+                [],
+            ],
+            'setting that Guzzle refuses' => [
+                static fn() => throw new \InvalidArgumentException('SSL CA bundle not found'),
+                InvalidArgumentException::class,
                 'getAll',
                 [],
             ],
@@ -111,6 +135,17 @@ class KeyLeakTest extends TestCase
 
         foreach ($objects as $name => $object) {
             $this->assertStringNotContainsString('SECRET-', print_r((array)$object, true), "A key shows in $name.");
+        }
+    }
+
+    public function test_a_refused_base_uri_is_not_shown()
+    {
+        try {
+            new GuzzleHttpClient(null, 'https://h.example/api?token=SECRET-token');
+            $this->fail('A base URI with a query string must be refused.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertNotEmpty($exception->getTrace()[0]['args'], 'Trace arguments are not being recorded.');
+            $this->assertStringNotContainsString('SECRET-', print_r($exception, true));
         }
     }
 

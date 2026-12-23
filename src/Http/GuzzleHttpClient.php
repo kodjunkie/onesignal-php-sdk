@@ -3,7 +3,7 @@
 namespace Kodjunkie\OnesignalPhpSdk\Http;
 
 use GuzzleHttp\Client;
-use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\BadResponseException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
@@ -33,7 +33,7 @@ class GuzzleHttpClient implements ClientInterface
      * @param string|null $baseUri
      * @throws InvalidArgumentException when the base URI contains a query string or fragment
      */
-    public function __construct(?\GuzzleHttp\ClientInterface $client = null, ?string $baseUri = null)
+    public function __construct(?\GuzzleHttp\ClientInterface $client = null, #[\SensitiveParameter] ?string $baseUri = null)
     {
         // Either would silently send every request to the wrong path. The URI is not repeated: it may hold a secret.
         if ($baseUri !== null && strpbrk($baseUri, '?#') !== false)
@@ -58,11 +58,12 @@ class GuzzleHttpClient implements ClientInterface
 
     /**
      * The Guzzle client is left out: its handlers can hold past requests, with their Authorization header.
+     * So is a user name or password in the base URI.
      * @return array
      */
     public function __debugInfo(): array
     {
-        return ['baseUri' => $this->baseUri];
+        return ['baseUri' => preg_replace('~//[^/]*@~', '//', $this->baseUri)];
     }
 
     /**
@@ -79,7 +80,7 @@ class GuzzleHttpClient implements ClientInterface
 
         // psr7 repeats an invalid header value in its exception message, so it must never see one.
         if (preg_match('/[\x00-\x1F\x7F]/', $key))
-            throw new InvalidConfigurationException('The API key contains characters that are not allowed in an HTTP header.');
+            throw new InvalidConfigurationException('The key given to withAuthKey() contains characters that are not allowed in an HTTP header.');
 
         return 'Basic ' . $key;
     }
@@ -154,29 +155,41 @@ class GuzzleHttpClient implements ClientInterface
         ];
 
         try {
-            $response = $this->client->request($method, $uri, [
-                'base_uri' => $this->baseUri,
-                'http_errors' => false,
-                'allow_redirects' => false, // a followed redirect can turn a POST into a GET that answers 200
-                'stream' => false, // a streamed body can break off after the status was checked
-                'auth' => null, // a client-level default must not replace the key below
-                'headers' => $headers,
-            ] + $options);
+            try {
+                $response = $this->client->request($method, $uri, [
+                    'base_uri' => $this->baseUri,
+                    'http_errors' => false,
+                    'allow_redirects' => false, // a followed redirect can turn a POST into a GET that answers 200
+                    'stream' => false, // a streamed body can break off after the status was checked
+                    'auth' => null, // a client-level default must not replace the key below
+                    'headers' => $headers,
+                ] + $options);
+            } catch (BadResponseException $exception) {
+                // Raised by the caller's own middleware. An error response is mapped by its status below.
+                $response = $exception->getResponse();
+                if ($response->getStatusCode() >= 200 && $response->getStatusCode() <= 299)
+                    throw $exception;
+            }
             // Cast, not getContents(): a middleware may already have read the stream.
             $body = (string)$response->getBody();
-        } catch (\GuzzleHttp\Exception\InvalidArgumentException $exception) {
+        } catch (\InvalidArgumentException $exception) {
             // Guzzle could not build the request, for example from a payload that cannot be JSON-encoded.
-            throw new InvalidArgumentException('The request could not be built: ' . $exception->getMessage());
-        } catch (GuzzleException $exception) {
-            // No previous exception: Guzzle's holds the request and its Authorization header.
+            throw new InvalidArgumentException('The request could not be built: ' . $this->reason($exception, $uri));
+        } catch (\Throwable $exception) {
+            // Everything, and no previous exception: the frames inside Guzzle hold the Authorization header.
             throw new TransportException(
-                'No response from OneSignal: ' . $exception->getMessage() . ' (' . $exception::class . ')'
+                'The request to OneSignal failed: ' . $this->reason($exception, $uri) . ' (' . $exception::class . ')'
             );
         }
 
         $status = $response->getStatusCode();
         if ($status < 200 || $status > 299)
             throw ErrorMapper::toException($status, $body, $response->getHeaders());
+
+        // Guzzle's stream handler, used when the curl extension is missing, returns a body that broke off.
+        $length = $response->getHeaderLine('Content-Length');
+        if (ctype_digit($length) && strlen($body) < (int)$length && !$response->hasHeader('Content-Encoding'))
+            throw new TransportException('The request to OneSignal failed: the response body was cut off.');
 
         // OneSignal answers 2xx with an empty id when nobody can receive the push.
         if ($method === 'POST' && $uri === 'notifications') {
@@ -186,5 +199,17 @@ class GuzzleHttpClient implements ClientInterface
         }
 
         return $body;
+    }
+
+    /**
+     * The message of an exception raised while sending, without the path and query of the request. They can
+     * hold personal data, such as an external user ID or an email auth hash, and messages end up in logs.
+     * @param \Throwable $exception
+     * @param string $uri
+     * @return string
+     */
+    private function reason(\Throwable $exception, string $uri): string
+    {
+        return preg_replace('~/' . preg_quote($uri, '~') . '(\?[^\s`]*)?~', '/...', $exception->getMessage());
     }
 }
