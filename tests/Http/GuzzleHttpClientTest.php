@@ -477,7 +477,7 @@ class GuzzleHttpClientTest extends TestCase
     {
         $history = [];
         $mock = new MockHandler([
-            new Response(200, ['Content-Length' => '200'], '{"id":"","err'),
+            new Response(200, ['Content-Length' => '200'], ''),
             new Response(200, ['Content-Length' => '11'], '{"ok":true}'),
             new Response(503, ['Content-Length' => '200'], 'dow'),
         ]);
@@ -506,6 +506,7 @@ class GuzzleHttpClientTest extends TestCase
             'only the opening brace' => ["\n{", false],
             'complete object' => ['{"id":"1"}', true],
             'complete list with whitespace' => [" [1, 2]\n", true],
+            'key that starts with a null character' => ['{"\\u0000a":1}', true],
             'nested deeper than json_decode reads' => [str_repeat('[', 600) . str_repeat(']', 600), true],
             'not JSON' => ['ok', true],
             'empty' => ['', true],
@@ -524,7 +525,7 @@ class GuzzleHttpClientTest extends TestCase
 
         if (!$returned) {
             $this->expectException(TransportException::class);
-            $this->expectExceptionMessage('The request to OneSignal failed: the response body was cut off.');
+            $this->expectExceptionMessage('The request to OneSignal failed: the response body was cut off or is not valid JSON.');
         }
 
         $this->assertSame($body, $client->get('apps'));

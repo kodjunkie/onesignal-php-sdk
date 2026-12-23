@@ -190,7 +190,7 @@ class GuzzleHttpClient implements ClientInterface
         $length = $response->getHeaderLine('Content-Length');
         $short = ctype_digit($length) && strlen($body) < (int)$length && !$response->hasHeader('Content-Encoding');
         if ($short || $this->isBrokenJson($body))
-            throw new TransportException('The request to OneSignal failed: the response body was cut off.');
+            throw new TransportException('The request to OneSignal failed: the response body was cut off or is not valid JSON.');
 
         // OneSignal answers 2xx with an empty id when nobody can receive the push.
         if ($method === 'POST' && $uri === 'notifications') {
@@ -212,7 +212,7 @@ class GuzzleHttpClient implements ClientInterface
         if (!preg_match('/^\s*[{\[]/', $body))
             return false;
 
-        json_decode($body);
+        json_decode($body, true);
 
         // Nesting deeper than json_decode() reads by default is not a broken body.
         return !in_array(json_last_error(), [JSON_ERROR_NONE, JSON_ERROR_DEPTH], true);
