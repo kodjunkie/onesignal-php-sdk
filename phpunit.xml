@@ -20,6 +20,8 @@
     <php>
         <!-- The tests which dump whole exceptions need about 400 MB on PHPUnit 10.5.0. -->
         <ini name="memory_limit" value="1G"/>
+        <!-- Laravel logs a deprecation and hides it from PHPUnit, so let Testbench throw it. It needs the brackets on 8.0.0. -->
+        <env name="TESTBENCH_CONVERT_DEPRECATIONS_TO_EXCEPTIONS" value="(true)"/>
     </php>
     <!-- PHPUnit 11.1+ and 12: ignore deprecations that occur purely inside vendor code; one triggered by SDK code calling deprecated vendor code still fails. -->
     <source ignoreIndirectDeprecations="true">
