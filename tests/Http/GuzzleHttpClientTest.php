@@ -4,14 +4,16 @@ namespace Http;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\NotFoundException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
+use Kodjunkie\OnesignalPhpSdk\OneSignal;
 use PHPUnit\Framework\TestCase;
 
 class GuzzleHttpClientTest extends TestCase
@@ -168,7 +170,7 @@ class GuzzleHttpClientTest extends TestCase
         $mock = new MockHandler([new Response(200, [], '[]'), new Response(503, [], 'down')]);
         $guzzle = $this->guzzle($mock, $history, [
             'base_uri' => 'https://evil.example/',
-            'http_errors' => false,
+            'http_errors' => true,
             'headers' => [
                 'Authorization' => 'Bearer hostile',
                 'Accept' => 'text/html',
@@ -188,9 +190,10 @@ class GuzzleHttpClientTest extends TestCase
 
         try {
             $client->get('apps');
-            $this->fail('A 503 must throw even when the developer client sets http_errors to false.');
-        } catch (OneSignalException $exception) {
-            $this->assertInstanceOf(ServerException::class, $exception->getPrevious());
+            $this->fail('A 503 must throw the SDK exception even when the developer client sets http_errors to true.');
+        } catch (ApiException $exception) {
+            $this->assertSame(503, $exception->getStatusCode());
+            $this->assertNull($exception->getPrevious());
         }
         $this->assertCount(2, $history);
     }
@@ -245,14 +248,55 @@ class GuzzleHttpClientTest extends TestCase
     /**
      * @throws OneSignalException
      */
-    public function test_a_404_body_is_returned_as_before()
+    public function test_a_404_from_an_endpoint_throws_a_not_found_exception()
     {
         $history = [];
-        $mock = new MockHandler([new Response(404, [], '{"errors":["Not Found"]}')]);
+        $body = '{"errors":["Notification not found"]}';
+        $mock = new MockHandler([new Response(404, ['X-Test' => '1'], $body)]);
+        $oneSignal = new OneSignal(
+            ['api_key' => 'key', 'auth_key' => 'org-key', 'app_id' => 'app-1'],
+            new GuzzleHttpClient($this->guzzle($mock, $history))
+        );
+
+        try {
+            $oneSignal->notification()->get('missing');
+            $this->fail('A 404 must throw.');
+        } catch (NotFoundException $exception) {
+            $this->assertSame(NotFoundException::class, $exception::class);
+            $this->assertInstanceOf(ApiException::class, $exception);
+            $this->assertInstanceOf(OneSignalException::class, $exception);
+            $this->assertSame(404, $exception->getStatusCode());
+            $this->assertSame(404, $exception->getCode());
+            $this->assertSame(['Notification not found'], $exception->getErrors());
+            $this->assertSame($body, $exception->getResponseBody());
+            $this->assertSame(['X-Test' => ['1']], $exception->getResponseHeaders());
+            $this->assertSame('OneSignal API error 404: Notification not found', $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+        $this->assertCount(1, $history);
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_one_response_does_not_affect_the_next_call()
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response(404, [], '{"errors":["Notification not found"]}'),
+            new Response(200, [], '{"ok":true}'),
+        ]);
         $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
 
-        $this->assertSame('{"errors":["Not Found"]}', $client->get('apps/missing'));
-        $this->assertCount(1, $history);
+        try {
+            $client->get('apps/missing');
+            $this->fail('A 404 must throw.');
+        } catch (NotFoundException $exception) {
+            $this->assertSame(404, $exception->getStatusCode());
+        }
+
+        $this->assertSame('{"ok":true}', $client->get('apps/found'));
+        $this->assertCount(2, $history);
     }
 
     /**
@@ -267,9 +311,10 @@ class GuzzleHttpClientTest extends TestCase
         try {
             $client->get('apps');
             $this->fail('A 5xx response must throw.');
-        } catch (OneSignalException $exception) {
-            $this->assertInstanceOf(ServerException::class, $exception->getPrevious());
+        } catch (ApiException $exception) {
+            $this->assertSame(500, $exception->getStatusCode());
             $this->assertSame(500, $exception->getCode());
+            $this->assertNull($exception->getPrevious());
         }
     }
 

@@ -3,7 +3,6 @@
 namespace Kodjunkie\OnesignalPhpSdk\Http;
 
 use GuzzleHttp\Client;
-use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\GuzzleException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 
@@ -121,24 +120,30 @@ class GuzzleHttpClient implements ClientInterface
      */
     private function request(string $method, string $uri, array $options = []): string
     {
-        $options['base_uri'] = $this->baseUri;
-        $options['http_errors'] = true;
-        $options['auth'] = null; // a client-level default must not replace the key below
-        $options['headers'] = [
+        // A new array for the headers: stack traces show a parameter's current value, and these hold the key.
+        $headers = [
             'Accept' => 'application/json',
             'Content-Type' => 'application/json',
             'Authorization' => 'Basic ' . $this->authKey(),
         ];
 
         try {
-            $request = $this->client->request($method, $uri, $options);
-            $response = $request->getBody()->getContents();
-        } catch (ClientException $exception) {
-            $response = $exception->getResponse()->getBody()->getContents();
+            $response = $this->client->request($method, $uri, [
+                'base_uri' => $this->baseUri,
+                'http_errors' => false,
+                'auth' => null, // a client-level default must not replace the key below
+                'headers' => $headers,
+            ] + $options);
+            // Cast, not getContents(): a middleware may already have read the stream.
+            $body = (string)$response->getBody();
         } catch (GuzzleException $exception) {
             throw new OneSignalException($exception->getMessage(), $exception->getCode(), $exception);
         }
 
-        return $response;
+        $status = $response->getStatusCode();
+        if ($status < 200 || $status > 299)
+            throw ErrorMapper::toException($status, $body, $response->getHeaders());
+
+        return $body;
     }
 }
