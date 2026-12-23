@@ -497,6 +497,39 @@ class GuzzleHttpClientTest extends TestCase
         $client->get('apps');
     }
 
+    public static function chunkedBodies(): array
+    {
+        return [
+            'cut off in a string' => ['{"id":"","err', false],
+            'cut off after a value' => ['[{"id":"1"}', false],
+            'cut off inside a character' => ["{\"id\":\"\xC3", false],
+            'only the opening brace' => ["\n{", false],
+            'complete object' => ['{"id":"1"}', true],
+            'complete list with whitespace' => [" [1, 2]\n", true],
+            'nested deeper than json_decode reads' => [str_repeat('[', 600) . str_repeat(']', 600), true],
+            'not JSON' => ['ok', true],
+            'empty' => ['', true],
+        ];
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    #[DataProvider('chunkedBodies')]
+    public function test_a_body_without_a_length_must_not_be_broken_json(string $body, bool $returned)
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, ['Transfer-Encoding' => 'chunked'], $body)]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        if (!$returned) {
+            $this->expectException(TransportException::class);
+            $this->expectExceptionMessage('The request to OneSignal failed: the response body was cut off.');
+        }
+
+        $this->assertSame($body, $client->get('apps'));
+    }
+
     /**
      * @throws OneSignalException
      */

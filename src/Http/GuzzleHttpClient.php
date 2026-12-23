@@ -188,7 +188,8 @@ class GuzzleHttpClient implements ClientInterface
 
         // Guzzle's stream handler, used when the curl extension is missing, returns a body that broke off.
         $length = $response->getHeaderLine('Content-Length');
-        if (ctype_digit($length) && strlen($body) < (int)$length && !$response->hasHeader('Content-Encoding'))
+        $short = ctype_digit($length) && strlen($body) < (int)$length && !$response->hasHeader('Content-Encoding');
+        if ($short || $this->isBrokenJson($body))
             throw new TransportException('The request to OneSignal failed: the response body was cut off.');
 
         // OneSignal answers 2xx with an empty id when nobody can receive the push.
@@ -199,6 +200,22 @@ class GuzzleHttpClient implements ClientInterface
         }
 
         return $body;
+    }
+
+    /**
+     * Whether the body opens as a JSON object or list but does not parse. A chunked response has no length to compare.
+     * @param string $body
+     * @return bool
+     */
+    private function isBrokenJson(string $body): bool
+    {
+        if (!preg_match('/^\s*[{\[]/', $body))
+            return false;
+
+        json_decode($body);
+
+        // Nesting deeper than json_decode() reads by default is not a broken body.
+        return !in_array(json_last_error(), [JSON_ERROR_NONE, JSON_ERROR_DEPTH], true);
     }
 
     /**
