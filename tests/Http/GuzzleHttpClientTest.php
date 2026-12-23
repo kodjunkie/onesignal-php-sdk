@@ -12,6 +12,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotFoundException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\RateLimitException;
@@ -128,24 +129,40 @@ class GuzzleHttpClientTest extends TestCase
         try {
             $base->get('apps');
             $this->fail('The base client must not hold a key.');
-        } catch (\TypeError $error) {
+        } catch (InvalidConfigurationException $exception) {
             $this->assertCount(3, $history);
         }
     }
 
-    public function test_a_client_without_a_key_sends_nothing()
+    public static function unusableKeys(): array
+    {
+        return [
+            'never set' => [null],
+            'empty' => [''],
+            'whitespace' => [" \t\n"],
+        ];
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    #[DataProvider('unusableKeys')]
+    public function test_a_client_without_a_usable_key_sends_nothing(?string $key)
     {
         $history = [];
         $mock = new MockHandler([new Response(200, [], '[]')]);
         $client = new GuzzleHttpClient($this->guzzle($mock, $history));
+        if ($key !== null) {
+            $client = $client->withAuthKey($key);
+        }
 
         try {
             $client->get('apps');
-            $this->fail('A client that never received a key must not send a request.');
-        } catch (\TypeError $error) {
-            $this->assertStringContainsString(
-                'GuzzleHttpClient::authKey(): Return value must be of type string, null returned',
-                $error->getMessage()
+            $this->fail('A client without a usable key must not send a request.');
+        } catch (InvalidConfigurationException $exception) {
+            $this->assertSame(
+                'No API key set. Pass one to withAuthKey() before sending a request.',
+                $exception->getMessage()
             );
             $this->assertCount(0, $history);
             $this->assertCount(1, $mock);
@@ -155,16 +172,23 @@ class GuzzleHttpClientTest extends TestCase
     /**
      * @throws OneSignalException
      */
-    public function test_an_empty_key_is_sent_as_before()
+    public function test_a_key_with_a_line_break_is_refused_without_being_shown()
     {
         $history = [];
         $mock = new MockHandler([new Response(200, [], '[]')]);
-        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('');
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey("first-half\nsecond-half");
 
-        $client->get('apps');
-
-        $this->assertCount(1, $history);
-        $this->assertSame('Basic', $history[0]['request']->getHeaderLine('Authorization'));
+        try {
+            $client->get('apps');
+            $this->fail('A key with a line break must not be sent.');
+        } catch (InvalidConfigurationException $exception) {
+            $this->assertSame(
+                'The API key contains characters that are not allowed in an HTTP header.',
+                $exception->getMessage()
+            );
+            $this->assertCount(0, $history);
+            $this->assertCount(1, $mock);
+        }
     }
 
     /**

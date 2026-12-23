@@ -11,6 +11,8 @@ interface ClientInterface
 {
     /**
      * Return a copy of this client that sends the given key. The instance it is called on is not changed.
+     * Implementations should mark $key with the #[\SensitiveParameter] attribute to keep it out of stack
+     * traces: PHP does not inherit attributes from an interface.
      * @param string $key
      * @return static
      */

@@ -5,6 +5,7 @@ namespace Kodjunkie\OnesignalPhpSdk\Http;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 
@@ -23,9 +24,9 @@ class GuzzleHttpClient implements ClientInterface
     private readonly string $baseUri;
 
     /**
-     * @var string
+     * @var \SensitiveParameterValue|null holds the key, so that dumps and traces do not show it
      */
-    private $authKey;
+    private ?\SensitiveParameterValue $authKey = null;
 
     /**
      * @param \GuzzleHttp\ClientInterface|null $client
@@ -48,21 +49,39 @@ class GuzzleHttpClient implements ClientInterface
      * @param string $key
      * @return static
      */
-    public function withAuthKey(string $key): static
+    public function withAuthKey(#[\SensitiveParameter] string $key): static
     {
         $copy = clone $this;
-        $copy->authKey = $key;
+        $copy->authKey = new \SensitiveParameterValue($key);
         return $copy;
     }
 
     /**
-     * Return the key this copy sends. A copy that never received a key fails here with a TypeError
-     * before any request is sent, as v1 did.
-     * @return string
+     * The Guzzle client is left out: its handlers can hold past requests, with their Authorization header.
+     * @return array
      */
-    private function authKey(): string
+    public function __debugInfo(): array
     {
-        return $this->authKey;
+        return ['baseUri' => $this->baseUri];
+    }
+
+    /**
+     * The Authorization header value for the key this copy holds
+     * @return string
+     * @throws InvalidConfigurationException when the key is missing, blank or not a valid header value
+     */
+    private function authorization(): string
+    {
+        $key = trim((string)$this->authKey?->getValue());
+
+        if ($key === '')
+            throw new InvalidConfigurationException('No API key set. Pass one to withAuthKey() before sending a request.');
+
+        // psr7 repeats an invalid header value in its exception message, so it must never see one.
+        if (preg_match('/[\x00-\x1F\x7F]/', $key))
+            throw new InvalidConfigurationException('The API key contains characters that are not allowed in an HTTP header.');
+
+        return 'Basic ' . $key;
     }
 
     /**
@@ -131,7 +150,7 @@ class GuzzleHttpClient implements ClientInterface
         $headers = [
             'Accept' => 'application/json',
             'Content-Type' => 'application/json',
-            'Authorization' => 'Basic ' . $this->authKey(),
+            'Authorization' => $this->authorization(),
         ];
 
         try {
