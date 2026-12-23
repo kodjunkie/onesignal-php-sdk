@@ -15,20 +15,42 @@ concurrency:
 
 jobs:
   tests:
-    name: PHP ${{ matrix.php }}${{ matrix.phpunit != '' && format(' (PHPUnit {0})', matrix.phpunit) || '' }}
+    name: ${{ matrix.laravel == 'none' && 'No Laravel' || format('Laravel {0}', matrix.laravel) }}, PHP ${{ matrix.php }}, Guzzle ${{ matrix.guzzle }}${{ matrix.lowest && ', lowest' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     strategy:
       fail-fast: false
       matrix:
+        # laravel and guzzle hold the version the leg must install, checked below.
         include:
-          - { php: '8.2', phpunit: '' }
-          - { php: '8.3', phpunit: '' }
-          - { php: '8.4', phpunit: '' }
-          - { php: '8.5', phpunit: '' }
-          - { php: '8.2', phpunit: '^10.5' }
-          - { php: '8.6', phpunit: '' }
+          - { laravel: '10', php: '8.2', guzzle: '8' }
+          - { laravel: '10', php: '8.3', guzzle: '8' }
+          - { laravel: '11', php: '8.2', guzzle: '7' }
+          - { laravel: '11', php: '8.3', guzzle: '7' }
+          - { laravel: '11', php: '8.4', guzzle: '7' }
+          - { laravel: '12', php: '8.2', guzzle: '7' }
+          - { laravel: '12', php: '8.3', guzzle: '7' }
+          - { laravel: '12', php: '8.4', guzzle: '7' }
+          - { laravel: '12', php: '8.5', guzzle: '7' }
+          - { laravel: '13', php: '8.3', guzzle: '8' }
+          - { laravel: '13', php: '8.4', guzzle: '8' }
+          - { laravel: '13', php: '8.5', guzzle: '8' }
+          - { laravel: '13', php: '8.6', guzzle: '8' }
+          - { laravel: '13', php: '8.3', guzzle: '7' }
+          # The oldest version of every dependency that composer.json allows.
+          - { laravel: '10.0.0', php: '8.2', guzzle: '7.8.2', lowest: true }
+          # No framework: only illuminate/support, which composer.json requires.
+          - { laravel: 'none', php: '8.4', guzzle: '8' }
+
+    env:
+      LEG_PHP: ${{ matrix.php }}
+      LEG_LARAVEL: ${{ matrix.laravel }}
+      LEG_GUZZLE: ${{ matrix.guzzle }}
+      # Composer refuses every release of Laravel 10 and 11, because known security holes in them stay open.
+      # The block is off for these legs only, so on every other leg a refused version still fails the install.
+      COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ (startsWith(matrix.laravel, '10') || startsWith(matrix.laravel, '11')) && '0' || '1' }}
+      COMPOSER_PREFER_LOWEST: ${{ matrix.lowest && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -49,16 +71,34 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-php${{ matrix.php }}-phpunit${{ matrix.phpunit }}-${{ hashFiles('composer.json') }}
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-laravel${{ matrix.laravel }}-guzzle${{ matrix.guzzle }}-${{ hashFiles('composer.json') }}
           restore-keys: |
-            composer-${{ runner.os }}-php${{ matrix.php }}-phpunit${{ matrix.phpunit }}-
+            composer-${{ runner.os }}-php${{ matrix.php }}-laravel${{ matrix.laravel }}-guzzle${{ matrix.guzzle }}-
 
-      - name: Force the PHPUnit major for this leg
-        if: matrix.phpunit != ''
-        run: composer require --dev --no-update "phpunit/phpunit:${{ matrix.phpunit }}"
+      - name: Remove Testbench, and the Laravel framework with it
+        if: matrix.laravel == 'none'
+        run: composer remove --dev --no-update orchestra/testbench
 
       - name: Install dependencies
-        run: composer update --prefer-dist --no-interaction --no-progress
+        run: |
+          with=(--with "guzzlehttp/guzzle:^$LEG_GUZZLE")
+          if [ "$LEG_LARAVEL" != none ]; then with+=(--with "laravel/framework:^$LEG_LARAVEL"); fi
+          composer update --prefer-dist --no-interaction --no-progress "${with[@]}"
+
+      - name: Check that the leg got the versions in its name
+        run: |
+          # The PHP code is single-quoted on purpose: $argv belongs to PHP, not to the shell.
+          # shellcheck disable=SC2016
+          installed() {
+            php -r 'require "vendor/composer/InstalledVersions.php"; echo Composer\InstalledVersions::isInstalled($argv[1]) ? Composer\InstalledVersions::getVersion($argv[1]) : "none";' "$1"
+          }
+          check() {
+            echo "$1: want $2, got $3"
+            [[ "$3." == "$2."* ]]
+          }
+          check PHP "$LEG_PHP" "$(php -r 'echo PHP_VERSION;')"
+          check Laravel "$LEG_LARAVEL" "$(installed laravel/framework)"
+          check Guzzle "$LEG_GUZZLE" "$(installed guzzlehttp/guzzle)"
 
       - name: Lint SDK sources with every error level on   # catches compile-time deprecations in files no test loads
         run: |
@@ -67,8 +107,13 @@ jobs:
             printf '%s\n' "$out" | grep -v '^No syntax errors detected'; exit 1
           fi
 
-      - name: Run test suite   # picks phpunit.10.xml or phpunit.xml from the installed PHPUnit major
-        run: composer test
+      # The suites run as two steps, because a run of both stays green when one of them is empty.
+      - name: Run the core tests   # tests/run.php picks phpunit.10.xml or phpunit.xml from the installed PHPUnit major
+        run: composer test -- --testsuite core
+
+      - name: Run the Laravel tests
+        if: matrix.laravel != 'none'
+        run: composer test -- --testsuite laravel
 
   ci:
     name: CI
