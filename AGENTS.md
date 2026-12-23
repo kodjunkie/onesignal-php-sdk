@@ -1,0 +1,46 @@
+# OneSignal PHP SDK
+
+PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in plain PHP, with Laravel and Lumen integration. Current work is the next major version: hardening, dependency upgrades and wider Laravel support.
+
+**Core value:** a call either succeeds or fails loudly. API errors must never reach the caller disguised as a successful response.
+
+## Constraints
+
+- PHP 8.2 minimum.
+- Target range is Laravel 10 to 13 and Guzzle `^7.8.2 || ^8.0`. `composer.json` still has the older, wider ranges. Do not rely on APIs removed in Guzzle 8.
+- Breaking changes ship only in the new major version. `1.x` holds the current major; `master` is the default branch; work happens on `dev`.
+- Existing endpoints only, no new OneSignal API surface.
+- Settle which key an endpoint needs, and how an HTTP 200 with an empty `id` behaves, by live API calls with keys the maintainer provides, not from docs alone.
+
+## Commands
+
+- `composer test` runs the suite. `tests/run.php` picks `phpunit.10.xml` or `phpunit.xml` from the installed PHPUnit major; keep the two in step.
+- `composer test -- --filter <name>` runs a subset.
+- CI also runs `composer validate --strict` and lints `src/` with every error level on, across PHP 8.2 to 8.6.
+
+## Architecture
+
+`OneSignal` (factory, extends `Service`) → `Endpoints/*` (extend `Endpoint`) → `Http/ClientInterface` (default `GuzzleHttpClient`).
+
+- `new OneSignal($config, $client)` takes an optional `ClientInterface`. One transport is shared by every endpoint.
+- `withAuthKey()` returns a clone. Never mutate the shared transport.
+- `Endpoint::client()` sends `api_key`. `App::client()` sends `auth_key`, except `App::outcomes()`, which uses `api_key` through `parent::client()`.
+- The constructor requires both `api_key` and `auth_key` to be present, but accepts `null` values, which fail with a `TypeError` on the first call.
+- 4xx bodies are currently returned as normal strings; 5xx and transport failures throw `OneSignalException`. The 4xx behaviour is the main defect this major version fixes, so do not copy or extend it.
+
+## Conventions
+
+- Endpoint methods return the raw JSON `string`. They do not decode responses or catch HTTP errors.
+- Build endpoints through `Service::build()`, and resolve the app id through `getAppId()`.
+- All SDK exceptions extend `OneSignalException`.
+- Use explicit nullable types (`?string $appId = null`) and native typed properties in new code. Do not add `declare(strict_types=1)`.
+- Payload and config keys stay snake_case, matching the API. Use the class constants (`Device::ANDROID`), not raw integers.
+- Public methods have docblocks with `@param`, `@return` and `@throws`; endpoint methods add `@see` with the OneSignal reference URL.
+- No logging in `src/`.
+- Tests are named `test_it_does_something()`. Prove request and response behaviour on the wire with Guzzle's `MockHandler` (see `tests/Http/GuzzleHttpClientTest.php`).
+- No formatter or static analyser is configured. Match the surrounding file.
+
+## Workflow
+
+- Keep planning IDs, phase references and planning paths out of code, comments, commit messages and docs. Commit scopes name the surface touched, such as `fix(http)`.
+- No em dashes in text users read.
