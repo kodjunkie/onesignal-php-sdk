@@ -7,7 +7,9 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\ServiceProvider;
+use Kodjunkie\OnesignalPhpSdk\Endpoints\Notification;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Facade;
 use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
@@ -237,6 +239,49 @@ class ServiceProviderTest extends TestCase
         $this->assertSame(['Basic fake-tenant-a', 'Basic fake-tenant-b', 'Basic fake-tenant-b'], $this->sentKeys());
         $this->assertNotSame($first, Facade::getFacadeRoot());
         $this->assertSame($this->app->make(OneSignal::class), Facade::getFacadeRoot());
+    }
+
+    public static function publishTags(): array
+    {
+        return ['onesignal-config' => ['onesignal-config'], 'config' => ['config']];
+    }
+
+    #[DataProvider('publishTags')]
+    public function test_it_publishes_the_config(string $tag)
+    {
+        $folder = sys_get_temp_dir() . '/' . uniqid('onesignal-publish-');
+        mkdir($folder);
+        $this->environment = fn($app) => $app->useConfigPath($folder);
+        $this->boot([]);
+        $published = $folder . '/onesignal.php';
+
+        try {
+            Artisan::call('vendor:publish', ['--tag' => $tag]);
+            $this->assertFileEquals(__DIR__ . '/../../config/onesignal.php', $published);
+
+            file_put_contents($published, "<?php return ['app_id' => 'edited-by-the-app'];");
+            Artisan::call('vendor:publish', ['--tag' => $tag]);
+            $this->assertStringEqualsFile($published, "<?php return ['app_id' => 'edited-by-the-app'];");
+        } finally {
+            array_map('unlink', glob($folder . '/*'));
+            rmdir($folder);
+        }
+    }
+
+    public function test_it_can_be_faked_through_the_facade()
+    {
+        $this->boot(['ONESIGNAL_API_KEY' => 'fake-api-key']);
+        $this->app->instance(ClientInterface::class, $this->client());
+
+        $notification = \Mockery::mock(Notification::class);
+        $notification->shouldReceive('create')->once()->andReturn('{"id":"faked"}');
+        Facade::shouldReceive('notification')->andReturn($notification);
+
+        // app->call() injects the OneSignal argument, as a controller or job gets it.
+        $answer = $this->app->call(fn(OneSignal $oneSignal) => $oneSignal->notification()->create([]));
+
+        $this->assertSame('{"id":"faked"}', $answer);
+        $this->assertSame([], $this->history);
     }
 
     // What package discovery reads, so the tests use the announced provider and alias.

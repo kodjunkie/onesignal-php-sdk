@@ -20,7 +20,7 @@ class OneSignalServiceProvider extends ServiceProvider
     {
         $this->publishes([
             __DIR__ . '/../config/onesignal.php' => config_path('onesignal.php')
-        ], 'config');
+        ], ['onesignal-config', 'config']);
     }
 
     /**
