@@ -24,13 +24,13 @@ PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in pl
 
 - `new OneSignal($config, $client)` takes an optional `ClientInterface`. One transport is shared by every endpoint.
 - `withAuthKey()` returns a clone. Never mutate the shared transport.
-- `Endpoint::client()` sends `api_key`. `App::client()` sends `auth_key`, except `App::outcomes()`, which uses `api_key` through `parent::client()`.
-- The constructor requires both `api_key` and `auth_key` to be present, but accepts `null` values, which fail with a `TypeError` on the first call.
-- 4xx bodies are currently returned as normal strings; 5xx and transport failures throw `OneSignalException`. The 4xx behaviour is the main defect this major version fixes, so do not copy or extend it.
+- `Endpoint::client()` sends `api_key`. `App` uses `orgClient()` to send `auth_key`; only `outcomes()` and `updateTags()` use `client()`.
+- Keys are checked at the call that needs them: a missing or blank one throws `InvalidConfigurationException` before any request.
+- Any non-2xx status throws through `ErrorMapper`, no response throws `TransportException`, and `Notification::create()` throws `NotificationNotSentException` when a 2xx answer sent nothing.
 
 ## Conventions
 
-- Endpoint methods return the raw JSON `string`. They do not decode responses or catch HTTP errors.
+- Endpoint methods return the raw JSON `string` and catch no HTTP errors. Only `Notification::create()` looks into the body, through `ErrorMapper::notSent()`.
 - Build endpoints through `Service::build()`, and resolve the app id through `getAppId()`.
 - All SDK exceptions extend `OneSignalException`.
 - Use explicit nullable types (`?string $appId = null`) and native typed properties in new code. Do not add `declare(strict_types=1)`.
