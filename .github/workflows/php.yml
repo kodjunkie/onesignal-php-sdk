@@ -5,12 +5,16 @@ on:
     branches: [master, dev]
   pull_request:
     branches: [master]
+  # Weekly, to notice when a new dependency release breaks the SDK. GitHub runs schedules only from the default
+  # branch (master) and pauses them after 60 days without repository activity.
+  schedule:
+    - cron: '23 5 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
