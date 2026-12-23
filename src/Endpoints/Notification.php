@@ -4,6 +4,7 @@ namespace Kodjunkie\OnesignalPhpSdk\Endpoints;
 
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 use Kodjunkie\OnesignalPhpSdk\Http\ErrorMapper;
 
 class Notification extends Endpoint
@@ -55,6 +56,7 @@ class Notification extends Endpoint
      * @param array $body
      * @return string
      * @throws NotificationNotSentException when OneSignal accepts the request but sends nothing
+     * @throws TransportException also when the answer is empty, as nothing then tells whether the push went out
      * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/create-notification
      */
@@ -63,6 +65,10 @@ class Notification extends Endpoint
         $response = $this->client()->post('notifications', [
             'app_id' => $this->getAppId($body['app_id'] ?? null)
         ] + $body);
+
+        // OneSignal always answers with a body, so this one was cut off before its first byte.
+        if (trim($response) === '')
+            throw new TransportException('The request to OneSignal failed: the response body was empty.');
 
         // The default client has thrown already. A custom client may only return the body.
         $notSent = ErrorMapper::notSent(200, $response);

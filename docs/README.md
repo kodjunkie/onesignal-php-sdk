@@ -85,7 +85,7 @@ Every method returns the raw JSON string on success and throws otherwise. All ex
 | `ServerException` | the status is 500 to 599 |
 | `ApiException` | the status is any other one outside 2xx |
 | `NotificationNotSentException` | `notification()->create()` got a 2xx answer with an empty `id` and `errors` |
-| `TransportException` | the request failed without a usable response, for example on a timeout or when the body was cut off |
+| `TransportException` | the request failed without a usable response, for example on a timeout, when the body was cut off or when `notification()->create()` got an empty answer |
 | `InvalidConfigurationException` | a key is missing, blank, not a string or holds a control character |
 | `InvalidArgumentException` | an ID, app ID or base URI is missing or refused, or the request could not be built |
 

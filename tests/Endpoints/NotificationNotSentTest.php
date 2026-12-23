@@ -9,6 +9,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
@@ -84,7 +85,6 @@ class NotificationNotSentTest extends TestCase
             'empty id with an empty errors list' => ['{"id":"","errors":[]}'],
             'null id' => ['{"id":null,"errors":["x"]}'],
             'missing id' => ['{"errors":["x"]}'],
-            'empty body' => [''],
             'not JSON' => ['ok'],
             'JSON true' => ['true'],
             'JSON list' => ['["x"]'],
@@ -97,6 +97,27 @@ class NotificationNotSentTest extends TestCase
         $oneSignal = $this->oneSignal(new Response(200, [], $body));
 
         $this->assertSame($body, $oneSignal->notification()->create(['included_segments' => ['All']]));
+    }
+
+    #[DataProvider('emptyBodies')]
+    public function test_an_empty_answer_throws_a_transport_exception(string $body)
+    {
+        $oneSignal = $this->oneSignal(new Response(200, [], $body));
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('The request to OneSignal failed: the response body was empty.');
+
+        $oneSignal->notification()->create(['included_segments' => ['All']]);
+    }
+
+    public static function emptyBodies(): array
+    {
+        return ['no byte' => [''], 'only whitespace' => ["\r\n"]];
+    }
+
+    public function test_other_calls_return_an_empty_answer()
+    {
+        $this->assertSame('', $this->oneSignal(new Response(200))->device()->create(['device_type' => 1]));
     }
 
     public function test_other_calls_return_such_a_body()
