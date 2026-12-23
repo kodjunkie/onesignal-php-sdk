@@ -35,7 +35,8 @@ class OneSignalServiceProvider extends ServiceProvider
         // A closure, or the container would autowire a Guzzle client that the app bound for something else.
         $this->app->bindIf(ClientInterface::class, fn () => new GuzzleHttpClient());
 
-        $this->app->singleton(OneSignal::class, function ($app) {
+        // Scoped, so the next request or job reads the config again.
+        $this->app->scoped(OneSignal::class, function ($app) {
             // The section is missing when the config was cached before the package was installed.
             return new OneSignal($app['config']->get('onesignal') ?? [], $app->make(ClientInterface::class));
         });

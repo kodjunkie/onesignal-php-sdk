@@ -219,6 +219,26 @@ class ServiceProviderTest extends TestCase
         $this->assertNotSame($foreign, $property->getValue($client));
     }
 
+    // Only the scope is reset. A queue worker also clears the facade, a long-running HTTP server does not.
+    public function test_it_reads_the_config_again_in_a_new_scope()
+    {
+        $this->boot(['ONESIGNAL_API_KEY' => 'fake-tenant-a', 'ONESIGNAL_APP_ID' => 'app-1']);
+        $this->app->instance(ClientInterface::class, $this->client());
+
+        \OneSignal::notification()->getAll();
+        $first = Facade::getFacadeRoot();
+
+        $this->app['config']->set('onesignal.api_key', 'fake-tenant-b');
+        $this->app->forgetScopedInstances();
+
+        \OneSignal::notification()->getAll();
+        $this->app->make(OneSignal::class)->notification()->getAll();
+
+        $this->assertSame(['Basic fake-tenant-a', 'Basic fake-tenant-b', 'Basic fake-tenant-b'], $this->sentKeys());
+        $this->assertNotSame($first, Facade::getFacadeRoot());
+        $this->assertSame($this->app->make(OneSignal::class), Facade::getFacadeRoot());
+    }
+
     // What package discovery reads, so the tests use the announced provider and alias.
     private function discovered(string $key): array
     {
