@@ -37,6 +37,10 @@ project? [Click for more examples](https://github.com/kodjunkie/onesignal-php-sd
         * [->segment()](#segment+object) ⇒ <code>Segment::class</code>
             * [->create(array $body, string $appId = null)](#segment+create) ⇒ <code>JSON</code>
             * [->delete(string $segmentId, string $appId = null)](#segment+delete) ⇒ <code>JSON</code>
+* [Errors](#errors)
+* [Which key each method uses](#keys)
+* [IDs](#ids)
+* [Using your own HTTP client](#http-client)
 
 ### Configuration
 
@@ -64,6 +68,127 @@ use Kodjunkie\OnesignalPhpSdk\OneSignal;
 $oneSignal = new OneSignal($config);
 ```
 
+<a name="errors"></a>
+
+### Errors
+
+Every method returns the raw JSON string on success and throws otherwise. All exceptions live in
+`Kodjunkie\OnesignalPhpSdk\Exceptions` and extend `OneSignalException`.
+
+| Exception | Thrown when |
+|---|---|
+| `BadRequestException` | the status is 400 or 422 |
+| `AuthenticationException` | the status is 401 |
+| `PermissionException` | the status is 403 |
+| `NotFoundException` | the status is 404 |
+| `RateLimitException` | the status is 429 |
+| `ServerException` | the status is 500 to 599 |
+| `ApiException` | the status is any other one outside 2xx |
+| `NotificationNotSentException` | `notification()->create()` got a 2xx answer with an empty `id` and `errors` |
+| `TransportException` | no complete response arrived |
+| `InvalidConfigurationException` | a key is missing, blank or holds a control character |
+| `InvalidArgumentException` | an ID, app ID or base URI is missing or refused, or the request could not be built |
+
+The status classes and `NotificationNotSentException` extend `ApiException`, so catching it catches them all.
+OneSignal answers some unknown IDs with 400 rather than 404, and some plan limits with 403.
+
+```php
+use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\RateLimitException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
+
+try {
+    $response = $oneSignal->notification()->getAll();
+} catch (RateLimitException $exception) {
+    // Seconds to wait, or null when OneSignal did not say
+    $seconds = $exception->getRetryAfter();
+} catch (ApiException $exception) {
+    $status = $exception->getStatusCode();
+    $errors = $exception->getErrors(); // the "errors" value of the body, as OneSignal sent it
+    $body = $exception->getResponseBody();
+    $headers = $exception->getResponseHeaders();
+} catch (TransportException $exception) {
+    $reason = $exception->getMessage();
+}
+```
+
+The SDK never retries and never follows redirects. After a `TransportException` on `notification()->create()` the
+push may already have gone out, so a retry can send it twice.
+
+<a name="keys"></a>
+
+### Which key each method uses
+
+In the OneSignal dashboard, `api_key` is the App API key and `auth_key` is the Organization API key. You only need
+the keys for the methods you call: a missing or blank one throws `InvalidConfigurationException`, naming it, at the
+first call that needs it and before any request is sent.
+
+The last column shows what a check against the live API proved in December 2026. "OneSignal did not check the key"
+means the route also answered a wrong key with success.
+
+| Method | Request | Key | Live check |
+|---|---|---|---|
+| `app()->getAll()` | `GET apps` | `auth_key` | Confirmed |
+| `app()->get()` | `GET apps/{app_id}` | `auth_key` | Confirmed, `api_key` also works |
+| `app()->create()` | `POST apps` | `auth_key` | Confirmed, needs `organization_id` in the body |
+| `app()->update()` | `PUT apps/{app_id}` | `auth_key` | Confirmed |
+| `app()->outcomes()` | `GET apps/{app_id}/outcomes` | `api_key` | Confirmed |
+| `app()->updateTags()` | `PUT apps/{app_id}/users/{external_user_id}` | `api_key` | Confirmed |
+| `device()->getAll()` | `GET players` | `api_key` | Confirmed |
+| `device()->get()` | `GET players/{player_id}` | `api_key` | OneSignal did not check the key |
+| `device()->create()` | `POST players` | `api_key` | OneSignal did not check the key |
+| `device()->update()` | `PUT players/{player_id}` | `api_key` | OneSignal did not check the key |
+| `device()->delete()` | `DELETE players/{player_id}` | `api_key` | Confirmed |
+| `device()->export()` | `POST players/csv_export` | `api_key` | Confirmed |
+| `notification()->getAll()` | `GET notifications` | `api_key` | Confirmed |
+| `notification()->get()` | `GET notifications/{notification_id}` | `api_key` | Key accepted, successful response unverified |
+| `notification()->create()` | `POST notifications` | `api_key` | Key accepted, a delivered push unverified |
+| `notification()->cancel()` | `DELETE notifications/{notification_id}` | `api_key` | Key accepted, successful response unverified |
+| `notification()->history()` | `POST notifications/{notification_id}/history` | `api_key` | Key accepted, successful response unverified |
+| `segment()->create()` | `POST apps/{app_id}/segments` | `api_key` | Key accepted, successful response unverified |
+| `segment()->delete()` | `DELETE apps/{app_id}/segments/{segment_id}` | `api_key` | Key accepted, successful response unverified |
+
+<a name="ids"></a>
+
+### IDs
+
+Pass IDs as they are. The SDK encodes every ID it puts in a URL path, so remove any `rawurlencode()` of your own, or
+the ID is encoded twice. An ID that is empty, `.` or `..` throws `InvalidArgumentException` before any request.
+
+For the app ID, only `null` means the `app_id` from the config. An empty or blank string is refused, whether you pass
+it as an argument or as `app_id` in the body of `notification()->create()`, `device()->create()` or
+`device()->update()`.
+
+<a name="http-client"></a>
+
+### Using your own HTTP client
+
+The second constructor argument replaces the HTTP client. To change Guzzle settings such as the timeout or a proxy,
+pass your own Guzzle client to `GuzzleHttpClient`. It then uses your timeout instead of the SDK's 30 seconds.
+
+```php
+use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
+use Kodjunkie\OnesignalPhpSdk\OneSignal;
+
+$guzzle = new \GuzzleHttp\Client(['timeout' => 10]);
+
+$oneSignal = new OneSignal($config, new GuzzleHttpClient($guzzle));
+```
+
+You can also pass any class that implements `Kodjunkie\OnesignalPhpSdk\Http\ClientInterface`. It gets paths relative
+to `https://onesignal.com/api/v1/`, and it must:
+
+* return a copy from `withAuthKey()`, and send that key as `Authorization: Basic <key>`
+* send `$params` as the query string and `$data` as JSON
+* return the response body for any 2xx status
+* throw `ErrorMapper::toException($status, $body, $headers)` for any other status
+* throw `TransportException` when no complete response arrived
+* not follow redirects, because a followed redirect can turn a `POST` into a `GET` that answers 200
+
+For `POST notifications` it may also throw `ErrorMapper::notSent($status, $body, $headers)` when that returns an
+exception. If it only returns the body, `notification()->create()` still throws `NotificationNotSentException`, with
+no response headers.
+
 <a name="app+getAll"></a>
 
 ### View all apps
@@ -81,7 +206,7 @@ $response = $oneSignal->app()->getAll();
 See: [https://documentation.onesignal.com/reference/view-an-app](https://documentation.onesignal.com/reference/view-an-app)
 
 ```php
-// Optionally: You can use with an empty argument
+// Optionally: You can use with no argument
 // To get the details for the app you provided in the config
 $response = $oneSignal->app()->get();
 
@@ -97,9 +222,12 @@ $response = $oneSignal->app()->get($appId);
 
 See: [https://documentation.onesignal.com/reference/create-an-app](https://documentation.onesignal.com/reference/create-an-app)
 
+OneSignal answers 400 without `organization_id`, with a message that blames the key.
+
 ```php
 $response = $oneSignal->app()->create([
-    'name' => 'Demo App'
+    'name' => 'Demo App',
+    'organization_id' => $organizationId
 ]);
 ```
 
@@ -159,6 +287,9 @@ See: [https://documentation.onesignal.com/reference/view-device](https://documen
 
 ```php
 $response = $oneSignal->device()->get($playerId);
+
+// The third argument is the email auth hash
+$response = $oneSignal->device()->get($playerId, null, $emailAuthHash);
 ```
 
 <a name="device+create"></a>
@@ -171,7 +302,7 @@ See: [https://documentation.onesignal.com/reference/add-a-device](https://docume
 use Kodjunkie\OnesignalPhpSdk\Endpoints\Device;
 
 $response = $oneSignal->device()->create([
-    'app_id' => '', // optional if already provided in the config
+    'app_id' => $appId, // optional if already provided in the config
     'device_type' => Device::IOS,
     'country' => 'US',
     'tags' => [
@@ -188,7 +319,7 @@ See: [https://documentation.onesignal.com/reference/edit-device](https://documen
 
 ```php
 $response = $oneSignal->device()->update($playerId, [
-    'app_id' => '', // optional if already provided in the config
+    'app_id' => $appId, // optional if already provided in the config
     'country' => 'NG',
     'tags' => [
         'full_name' => 'Jane Doe'
@@ -256,14 +387,27 @@ $response = $oneSignal->notification()->get($notificationId);
 
 See: [https://documentation.onesignal.com/reference/create-notification](https://documentation.onesignal.com/reference/create-notification)
 
+When nobody can receive the push, OneSignal sends nothing and `create()` throws `NotificationNotSentException`.
+When only some recipients are invalid, OneSignal can answer with a real `id` and an `errors` value. The push went
+out, so `create()` returns the body and you read `errors` from it. Do not send it again.
+
 ```php
-$response = $oneSignal->notification()->create([
-    'app_id' => '', // optional if already provided in the config
-    'include_player_ids' => [$playerId],
-    'contents' => ['en' => 'Thank you for subscribing.'],
-    'headings' => ['en' => 'Subscription success'],
-    'data' => ['extra' => 'Some extra details']
-]);
+use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
+
+try {
+    $response = $oneSignal->notification()->create([
+        'app_id' => $appId, // optional if already provided in the config
+        'include_player_ids' => [$playerId],
+        'contents' => ['en' => 'Thank you for subscribing.'],
+        'headings' => ['en' => 'Subscription success'],
+        'data' => ['extra' => 'Some extra details']
+    ]);
+
+    $errors = json_decode($response, true)['errors'] ?? [];
+} catch (NotificationNotSentException $exception) {
+    // Nobody received it, usually because nobody in the audience is subscribed
+    $errors = $exception->getErrors();
+}
 ```
 
 <a name="notification+cancel"></a>

@@ -94,3 +94,30 @@ class PodcastController extends Controller
 }
 
 ```
+
+### Queued jobs
+
+A failed call throws, so it fails a queued job. That includes a notification nobody received. Catch
+`NotificationNotSentException` when an empty audience is normal for the job.
+
+```php
+use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
+use Kodjunkie\OnesignalPhpSdk\OneSignal;
+
+// In a queued job
+public function handle(OneSignal $oneSignal): void
+{
+    try {
+        $oneSignal->notification()->create([
+            'include_player_ids' => [$this->playerId],
+            'contents' => ['en' => 'Your podcast is ready.']
+        ]);
+    } catch (NotificationNotSentException $exception) {
+        // Nothing was sent, usually because nobody in the audience is subscribed
+        \Log::info($exception->getMessage());
+    }
+}
+```
+
+Take care when a job retries after a `TransportException`: the push may already have gone out, so a retry can send
+it twice.

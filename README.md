@@ -31,6 +31,7 @@ composer require kodjunkie/onesignal-php-sdk
 
 ```php
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 
 $config = [
@@ -54,10 +55,18 @@ try {
     
     // Use json_decode() to get the response as an stdClass object
     var_dump($response);
+} catch (ApiException $exception) {
+    // OneSignal answered with an error
+    var_dump($exception->getStatusCode(), $exception->getErrors());
 } catch (OneSignalException $exception) {
+    // No response, a missing key or a refused argument
     var_dump($exception->getMessage());
 }
 ```
+
+Each key is needed only by the methods that use it, so you can leave the other one out. See
+[which key each method uses](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#keys) and
+[errors](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#errors).
 
 ### Usage in Laravel / Lumen
 
