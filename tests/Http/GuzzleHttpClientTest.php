@@ -445,14 +445,15 @@ class GuzzleHttpClientTest extends TestCase
     public function test_a_transport_message_shows_no_path_or_query()
     {
         $history = [];
-        $fail = static fn($request) => new ConnectException("Timed out for {$request->getUri()}", $request);
+        $fail = static fn($request) => new ConnectException("Timed out for `{$request->getUri()}` twice", $request);
         $oneSignal = new OneSignal(
             ['api_key' => 'key', 'app_id' => 'app-1'],
-            new GuzzleHttpClient($this->guzzle(new MockHandler([$fail, $fail]), $history))
+            new GuzzleHttpClient($this->guzzle(new MockHandler([$fail, $fail, $fail]), $history))
         );
         $calls = [
             fn() => $oneSignal->device()->get('p-1', null, 'hash'),
             fn() => $oneSignal->app()->updateTags([], 'user@mail.com'),
+            fn() => $oneSignal->app()->updateTags([], str_repeat('x', 100000)),
         ];
 
         foreach ($calls as $call) {
@@ -461,7 +462,7 @@ class GuzzleHttpClientTest extends TestCase
                 $this->fail('A network failure must throw.');
             } catch (TransportException $exception) {
                 $this->assertSame(
-                    'The request to OneSignal failed: Timed out for https://onesignal.com/api/v1/... ('
+                    'The request to OneSignal failed: Timed out for `https://onesignal.com/api/v1/...` twice ('
                     . ConnectException::class . ')',
                     $exception->getMessage()
                 );

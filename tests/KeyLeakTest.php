@@ -51,6 +51,13 @@ class KeyLeakTest extends TestCase
                 'getAll',
                 [],
             ],
+            'transport failure with a very long ID' => [
+                static fn(RequestInterface $request) =>
+                    new ConnectException("Timed out for {$request->getUri()}", $request),
+                TransportException::class,
+                'get',
+                [str_repeat('x', 100000)],
+            ],
             'payload that fails to serialize' => [
                 new Response(200),
                 TransportException::class,

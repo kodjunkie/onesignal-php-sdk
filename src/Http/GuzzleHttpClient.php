@@ -174,11 +174,11 @@ class GuzzleHttpClient implements ClientInterface
             $body = (string)$response->getBody();
         } catch (\InvalidArgumentException $exception) {
             // Guzzle could not build the request, for example from a payload that cannot be JSON-encoded.
-            throw new InvalidArgumentException('The request could not be built: ' . $this->reason($exception, $uri));
+            throw new InvalidArgumentException('The request could not be built: ' . $this->reason($exception->getMessage(), $uri));
         } catch (\Throwable $exception) {
             // Everything, and no previous exception: the frames inside Guzzle hold the Authorization header.
             throw new TransportException(
-                'The request to OneSignal failed: ' . $this->reason($exception, $uri) . ' (' . $exception::class . ')'
+                'The request to OneSignal failed: ' . $this->reason($exception->getMessage(), $uri) . ' (' . $exception::class . ')'
             );
         }
 
@@ -204,12 +204,19 @@ class GuzzleHttpClient implements ClientInterface
     /**
      * The message of an exception raised while sending, without the path and query of the request. They can
      * hold personal data, such as an external user ID or an email auth hash, and messages end up in logs.
-     * @param \Throwable $exception
+     * Plain string functions, because a pattern built from a very long ID does not compile.
+     * @param string $message
      * @param string $uri
      * @return string
      */
-    private function reason(\Throwable $exception, string $uri): string
+    private function reason(string $message, string $uri): string
     {
-        return preg_replace('~/' . preg_quote($uri, '~') . '(\?[^\s`]*)?~', '/...', $exception->getMessage());
+        $parts = explode('/' . $uri, $message);
+        foreach ($parts as $index => $part) {
+            if ($index > 0 && str_starts_with($part, '?'))
+                $parts[$index] = substr($part, strcspn($part, " \t\r\n`"));
+        }
+
+        return implode('/...', $parts);
     }
 }
