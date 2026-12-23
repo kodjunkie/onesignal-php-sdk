@@ -4,7 +4,9 @@ namespace Kodjunkie\OnesignalPhpSdk\Http;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 
 class GuzzleHttpClient implements ClientInterface
 {
@@ -28,9 +30,14 @@ class GuzzleHttpClient implements ClientInterface
     /**
      * @param \GuzzleHttp\ClientInterface|null $client
      * @param string|null $baseUri
+     * @throws InvalidArgumentException when the base URI contains a query string or fragment
      */
     public function __construct(?\GuzzleHttp\ClientInterface $client = null, ?string $baseUri = null)
     {
+        // Either would silently send every request to the wrong path. The URI is not repeated: it may hold a secret.
+        if ($baseUri !== null && strpbrk($baseUri, '?#') !== false)
+            throw new InvalidArgumentException('The base URI must not contain a query string or fragment.');
+
         $this->client = $client ?? new Client(['timeout' => 30]);
         // Guzzle drops the last path segment of a base URI that has no trailing slash.
         $this->baseUri = rtrim($baseUri ?? self::BASE_URI, '/') . '/';
@@ -131,13 +138,21 @@ class GuzzleHttpClient implements ClientInterface
             $response = $this->client->request($method, $uri, [
                 'base_uri' => $this->baseUri,
                 'http_errors' => false,
+                'allow_redirects' => false, // a followed redirect can turn a POST into a GET that answers 200
+                'stream' => false, // a streamed body can break off after the status was checked
                 'auth' => null, // a client-level default must not replace the key below
                 'headers' => $headers,
             ] + $options);
             // Cast, not getContents(): a middleware may already have read the stream.
             $body = (string)$response->getBody();
+        } catch (\GuzzleHttp\Exception\InvalidArgumentException $exception) {
+            // Guzzle could not build the request, for example from a payload that cannot be JSON-encoded.
+            throw new InvalidArgumentException('The request could not be built: ' . $exception->getMessage());
         } catch (GuzzleException $exception) {
-            throw new OneSignalException($exception->getMessage(), $exception->getCode(), $exception);
+            // No previous exception: Guzzle's holds the request and its Authorization header.
+            throw new TransportException(
+                'No response from OneSignal: ' . $exception->getMessage() . ' (' . $exception::class . ')'
+            );
         }
 
         $status = $response->getStatusCode();

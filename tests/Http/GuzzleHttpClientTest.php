@@ -4,16 +4,19 @@ namespace Http;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotFoundException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\RateLimitException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ServerException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -370,18 +373,133 @@ class GuzzleHttpClientTest extends TestCase
         $this->assertSame($body, $client->get('apps'));
     }
 
-    public function test_a_network_failure_is_wrapped_in_a_onesignal_exception()
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_network_failure_throws_a_transport_exception()
     {
         $history = [];
         $mock = new MockHandler([new ConnectException('Connection refused', new Request('GET', 'apps'))]);
         $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
 
-        $this->expectException(OneSignalException::class);
         try {
             $client->get('apps');
-        } catch (OneSignalException $exception) {
-            $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
-            throw $exception;
+            $this->fail('A network failure must throw.');
+        } catch (TransportException $exception) {
+            $this->assertSame(0, $exception->getCode());
+            $this->assertNull($exception->getPrevious());
+            $this->assertStringContainsString('Connection refused', $exception->getMessage());
+            $this->assertStringContainsString(ConnectException::class, $exception->getMessage());
+        }
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_broken_transfer_throws_a_transport_exception()
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new RequestException('cURL error 56: Recv failure', new Request('GET', 'apps')),
+        ]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        try {
+            $client->get('apps');
+            $this->fail('A broken transfer must throw.');
+        } catch (TransportException $exception) {
+            $this->assertSame(0, $exception->getCode());
+            $this->assertNull($exception->getPrevious());
+            $this->assertStringContainsString('cURL error 56', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function redirectStatuses(): array
+    {
+        return [
+            'status 301' => [301],
+            'status 302' => [302],
+            'status 303' => [303],
+            'status 307' => [307],
+            'status 308' => [308],
+        ];
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    #[DataProvider('redirectStatuses')]
+    public function test_a_redirect_is_not_followed(int $status)
+    {
+        $history = [];
+        $mock = new MockHandler([
+            new Response($status, ['Location' => 'https://elsewhere.example/notifications']),
+            new Response(200, [], '{"id":"1"}'),
+        ]);
+        $guzzle = $this->guzzle($mock, $history, ['allow_redirects' => true, 'stream' => true]);
+        $client = (new GuzzleHttpClient($guzzle))->withAuthKey('key');
+
+        try {
+            $client->post('notifications', ['contents' => ['en' => 'Hi']]);
+            $this->fail('A redirect must throw.');
+        } catch (ApiException $exception) {
+            $this->assertSame(ApiException::class, $exception::class);
+            $this->assertSame($status, $exception->getStatusCode());
+            $this->assertSame(
+                ['https://elsewhere.example/notifications'],
+                $exception->getResponseHeaders()['Location']
+            );
+        }
+        $this->assertCount(1, $history);
+        $this->assertCount(1, $mock);
+        $this->assertFalse($history[0]['options']['stream']);
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_an_unencodable_payload_is_rejected_before_sending()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '{"id":"1"}')]);
+        $client = (new GuzzleHttpClient($this->guzzle($mock, $history)))->withAuthKey('key');
+
+        try {
+            $client->post('notifications', ['contents' => ['en' => "\xB1\x31"]]);
+            $this->fail('A payload that cannot be JSON-encoded must throw.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringStartsWith('The request could not be built: ', $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+        $this->assertCount(0, $history);
+        $this->assertCount(1, $mock);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unusableBaseUris(): array
+    {
+        return [
+            'query string' => ['https://h.example/api?x=secret'],
+            'fragment' => ['https://h.example/api#part'],
+        ];
+    }
+
+    #[DataProvider('unusableBaseUris')]
+    public function test_a_base_uri_with_a_query_or_fragment_is_rejected(string $baseUri)
+    {
+        try {
+            new GuzzleHttpClient(null, $baseUri);
+            $this->fail('A base URI with a query string or fragment must be refused.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The base URI must not contain a query string or fragment.',
+                $exception->getMessage()
+            );
         }
     }
 

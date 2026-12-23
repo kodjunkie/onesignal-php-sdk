@@ -2,6 +2,11 @@
 
 namespace Kodjunkie\OnesignalPhpSdk\Http;
 
+/**
+ * The transport behind every endpoint. An implementation returns the raw response body for any 2xx status.
+ * For any other status it throws an ApiException, which ErrorMapper::toException() builds from the status,
+ * body and headers. When no complete response arrived it throws a TransportException.
+ */
 interface ClientInterface
 {
     /**
@@ -15,6 +20,7 @@ interface ClientInterface
      * @param string $url
      * @param array $params
      * @return string
+     * @throws \Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException
      */
     public function get(string $url, array $params = []): string;
 
@@ -23,6 +29,7 @@ interface ClientInterface
      * @param array $data
      * @param array $params
      * @return string
+     * @throws \Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException
      */
     public function put(string $url, array $data, array $params = []): string;
 
@@ -31,6 +38,7 @@ interface ClientInterface
      * @param array $data
      * @param array $params
      * @return string
+     * @throws \Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException
      */
     public function post(string $url, array $data, array $params = []): string;
 
@@ -38,6 +46,7 @@ interface ClientInterface
      * @param string $url
      * @param array $params
      * @return string
+     * @throws \Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException
      */
     public function delete(string $url, array $params = []): string;
 }
