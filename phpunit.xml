@@ -5,12 +5,22 @@
          failOnRisky="true"
          failOnWarning="true"
          failOnDeprecation="true"
+         failOnSkipped="true"
+         failOnEmptyTestSuite="true"
          beStrictAboutOutputDuringTests="true">
     <testsuites>
-        <testsuite name="unit">
+        <testsuite name="core">
             <directory>tests</directory>
+            <exclude>tests/Laravel</exclude>
+        </testsuite>
+        <testsuite name="laravel">
+            <directory>tests/Laravel</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- The tests which dump whole exceptions need about 400 MB on PHPUnit 10.5.0. -->
+        <ini name="memory_limit" value="1G"/>
+    </php>
     <!-- PHPUnit 11.1+ and 12: ignore deprecations that occur purely inside vendor code; one triggered by SDK code calling deprecated vendor code still fails. -->
     <source ignoreIndirectDeprecations="true">
         <include>

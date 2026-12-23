@@ -3,6 +3,8 @@
 namespace Kodjunkie\OnesignalPhpSdk;
 
 use Illuminate\Support\ServiceProvider;
+use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
+use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 
 /**
  * Class OneSignalServiceProvider.
@@ -16,13 +18,9 @@ class OneSignalServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        if ($this->app instanceof \Illuminate\Foundation\Application) {
-            $this->publishes([
-                __DIR__ . '/../config/onesignal.php' => config_path('onesignal.php')
-            ], 'config');
-        } elseif ($this->app instanceof \Laravel\Lumen\Application) {
-            $this->app->configure('onesignal');
-        }
+        $this->publishes([
+            __DIR__ . '/../config/onesignal.php' => config_path('onesignal.php')
+        ], 'config');
     }
 
     /**
@@ -34,8 +32,11 @@ class OneSignalServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/onesignal.php', 'onesignal');
 
-        $this->app->singleton(OneSignal::class, function () {
-            return new OneSignal(config('onesignal'));
+        // A closure, or the container would autowire a Guzzle client that the app bound for something else.
+        $this->app->bindIf(ClientInterface::class, fn () => new GuzzleHttpClient());
+
+        $this->app->singleton(OneSignal::class, function ($app) {
+            return new OneSignal($app['config']->get('onesignal'), $app->make(ClientInterface::class));
         });
 
         $this->app->alias(OneSignal::class, 'onesignal');
