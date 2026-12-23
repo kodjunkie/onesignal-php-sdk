@@ -36,7 +36,8 @@ class OneSignalServiceProvider extends ServiceProvider
         $this->app->bindIf(ClientInterface::class, fn () => new GuzzleHttpClient());
 
         $this->app->singleton(OneSignal::class, function ($app) {
-            return new OneSignal($app['config']->get('onesignal'), $app->make(ClientInterface::class));
+            // The section is missing when the config was cached before the package was installed.
+            return new OneSignal($app['config']->get('onesignal') ?? [], $app->make(ClientInterface::class));
         });
 
         $this->app->alias(OneSignal::class, 'onesignal');

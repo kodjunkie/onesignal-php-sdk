@@ -1,12 +1,12 @@
 <?php
 
 return [
-    // Onesignal API Key
+    // The App API key, used by everything except the organization calls of app().
+    // It can be left out when you only make those organization calls.
     'api_key' => env('ONESIGNAL_API_KEY'),
-    // Onesignal Auth Key
+    // The Organization API key, used by app()->getAll(), get(), create() and update().
+    // It can be left out when those calls are not used.
     'auth_key' => env('ONESIGNAL_AUTH_KEY'),
-    // Onesignal App ID (optional)
-    // this is beneficial if you're working with a single OneSignal app
-    // so, you could pass "null" to methods / functions that requires it.
+    // The default app ID for methods that get null.
     'app_id' => env('ONESIGNAL_APP_ID'),
 ];

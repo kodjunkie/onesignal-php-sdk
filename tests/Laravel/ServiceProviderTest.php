@@ -7,17 +7,39 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\ServiceProvider;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Facade;
 use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
 use Orchestra\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+// Stands for a provider of the app, listed before or after the SDK's.
+class RegistrationProvider extends ServiceProvider
+{
+    public static ?\Closure $registration = null;
+
+    public function register()
+    {
+        (self::$registration)($this->app);
+    }
+}
 
 class ServiceProviderTest extends TestCase
 {
     private const VARIABLES = ['ONESIGNAL_API_KEY', 'ONESIGNAL_AUTH_KEY', 'ONESIGNAL_APP_ID'];
 
     private array $history = [];
+
+    // Replaces the provider list of composer.json.
+    private ?array $providers = null;
+
+    // Runs after the providers have registered and before they boot.
+    private ?\Closure $environment = null;
+
+    private ?string $configCache = null;
 
     protected function setUp(): void
     {
@@ -37,16 +59,29 @@ class ServiceProviderTest extends TestCase
         parent::tearDown();
 
         $this->clearVariables();
+        RegistrationProvider::$registration = null;
+
+        if ($this->configCache !== null) {
+            unset($_ENV['APP_CONFIG_CACHE'], $_SERVER['APP_CONFIG_CACHE']);
+            unlink($this->configCache);
+        }
     }
 
     protected function getPackageProviders($app)
     {
-        return $this->discovered('providers');
+        return $this->providers ?? $this->discovered('providers');
     }
 
     protected function getPackageAliases($app)
     {
         return $this->discovered('aliases');
+    }
+
+    protected function defineEnvironment($app)
+    {
+        if ($this->environment !== null) {
+            ($this->environment)($app);
+        }
     }
 
     public function test_it_resolves_one_instance_and_sends_through_the_bound_client()
@@ -72,6 +107,118 @@ class ServiceProviderTest extends TestCase
         $this->assertSame('Basic fake-api-key', $request->getHeaderLine('Authorization'));
     }
 
+    public static function singleKeys(): array
+    {
+        $organizationKey = ['ONESIGNAL_AUTH_KEY' => 'fake-org-key', 'ONESIGNAL_APP_ID' => 'app-1'];
+
+        return [
+            'only the API key' => [
+                ['ONESIGNAL_API_KEY' => 'fake-api-key', 'ONESIGNAL_APP_ID' => 'app-1'],
+                'notification', 'Basic fake-api-key', 'app', 'auth_key',
+            ],
+            'only the Organization key' => [$organizationKey, 'app', 'Basic fake-org-key', 'notification', 'api_key'],
+            'an empty API key' => [
+                ['ONESIGNAL_API_KEY' => ''] + $organizationKey,
+                'app', 'Basic fake-org-key', 'notification', 'api_key',
+            ],
+        ];
+    }
+
+    #[DataProvider('singleKeys')]
+    public function test_it_needs_only_the_key_a_call_uses(
+        array $env,
+        string $works,
+        string $sent,
+        string $refused,
+        string $missing
+    ) {
+        $this->boot($env);
+        $this->app->instance(ClientInterface::class, $this->client());
+
+        \OneSignal::{$works}()->getAll();
+        $this->assertMissing($missing, fn() => \OneSignal::{$refused}()->getAll());
+
+        $this->assertSame([$sent], $this->sentKeys());
+    }
+
+    public function test_it_resolves_without_a_config_section()
+    {
+        $this->bootWithCachedConfig(['ONESIGNAL_API_KEY' => 'fake-api-key'], null);
+        $this->app->instance(ClientInterface::class, $this->client());
+
+        $this->assertNull($this->app['config']->get('onesignal'));
+        $oneSignal = $this->app->make(OneSignal::class);
+
+        $this->assertMissing('api_key', fn() => $oneSignal->notification()->getAll('app-1'));
+        $this->assertMissing('auth_key', fn() => $oneSignal->app()->getAll());
+        $this->assertSame([], $this->history);
+    }
+
+    public function test_it_reads_one_key_from_a_cached_config()
+    {
+        $this->bootWithCachedConfig(
+            ['ONESIGNAL_API_KEY' => 'fake-api-key', 'ONESIGNAL_AUTH_KEY' => 'fake-org-key'],
+            ['api_key' => 'cached-api-key', 'app_id' => 'cached-app-1']
+        );
+        $this->app->instance(ClientInterface::class, $this->client());
+
+        \OneSignal::notification()->getAll();
+        $this->assertMissing('auth_key', fn() => \OneSignal::app()->getAll());
+
+        $this->assertSame(['Basic cached-api-key'], $this->sentKeys());
+    }
+
+    public static function providerOrders(): array
+    {
+        $rows = [];
+
+        foreach (['bind', 'singleton', 'instance'] as $method) {
+            $rows["$method before the SDK"] = [$method, true];
+            $rows["$method after the SDK"] = [$method, false];
+        }
+
+        return $rows;
+    }
+
+    #[DataProvider('providerOrders')]
+    public function test_it_prefers_the_apps_client_in_any_provider_order(string $method, bool $before)
+    {
+        $client = $this->client();
+        RegistrationProvider::$registration = fn($app) => $app->{$method}(
+            ClientInterface::class,
+            $method === 'instance' ? $client : fn() => $client
+        );
+        $sdk = $this->discovered('providers');
+        $this->providers = $before ? [RegistrationProvider::class, ...$sdk] : [...$sdk, RegistrationProvider::class];
+        $this->boot([
+            'ONESIGNAL_API_KEY' => 'fake-api-key',
+            'ONESIGNAL_AUTH_KEY' => 'fake-org-key',
+            'ONESIGNAL_APP_ID' => 'app-1',
+        ]);
+
+        // Before any call, so a client that is not the app's never gets to send.
+        $this->assertSame($client, $this->app->make(ClientInterface::class));
+
+        \OneSignal::app()->getAll();
+        \OneSignal::notification()->getAll();
+
+        $this->assertSame(['Basic fake-org-key', 'Basic fake-api-key'], $this->sentKeys());
+    }
+
+    // The one test of the SDK's default client. It makes no call.
+    public function test_it_ignores_a_guzzle_client_bound_for_something_else()
+    {
+        $this->boot(['ONESIGNAL_API_KEY' => 'fake-api-key']);
+        $foreign = new Client(['base_uri' => 'https://example.com/']);
+        $this->app->instance(\GuzzleHttp\ClientInterface::class, $foreign);
+
+        $client = $this->app->make(ClientInterface::class);
+
+        $this->assertInstanceOf(GuzzleHttpClient::class, $client);
+        $property = new \ReflectionProperty(GuzzleHttpClient::class, 'client');
+        $this->assertNotSame($foreign, $property->getValue($client));
+    }
+
     // What package discovery reads, so the tests use the announced provider and alias.
     private function discovered(string $key): array
     {
@@ -89,6 +236,20 @@ class ServiceProviderTest extends TestCase
         }
 
         $this->refreshApplication();
+    }
+
+    // A null section leaves the config without one, as with a cache made before the package was installed.
+    private function bootWithCachedConfig(array $env, ?array $section): void
+    {
+        $this->configCache = tempnam(sys_get_temp_dir(), 'onesignal');
+        $_ENV['APP_CONFIG_CACHE'] = $_SERVER['APP_CONFIG_CACHE'] = $this->configCache;
+
+        if ($section !== null) {
+            $this->environment = fn($app) => $app['config']->set('onesignal', $section);
+        }
+
+        $this->boot($env);
+        $this->assertTrue($this->app->configurationIsCached());
     }
 
     private function clearVariables(): void
@@ -110,5 +271,15 @@ class ServiceProviderTest extends TestCase
     private function sentKeys(): array
     {
         return array_map(fn(array $entry) => $entry['request']->getHeaderLine('Authorization'), $this->history);
+    }
+
+    private function assertMissing(string $key, \Closure $call): void
+    {
+        try {
+            $call();
+            $this->fail('The call must be refused.');
+        } catch (InvalidConfigurationException $exception) {
+            $this->assertSame("Missing required credential [$key].", $exception->getMessage());
+        }
     }
 }
