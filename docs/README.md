@@ -1,7 +1,7 @@
 # API Reference
 
-Using this package in a laravel / lumen
-project? [Click for more examples](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/usage-laravel-lumen.md)
+Using this package in a Laravel
+project? [Click for more examples](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/usage-laravel.md)
 
 ## OneSignal PHP SDK
 
@@ -176,6 +176,9 @@ $guzzle = new \GuzzleHttp\Client(['timeout' => 10]);
 
 $oneSignal = new OneSignal($config, new GuzzleHttpClient($guzzle));
 ```
+
+In a Laravel app, bind the client in the container instead, as the
+[Laravel guide](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/usage-laravel.md#use-your-own-http-client) shows.
 
 You can also pass any class that implements `Kodjunkie\OnesignalPhpSdk\Http\ClientInterface`. It gets paths relative
 to `https://onesignal.com/api/v1/`, and it must:

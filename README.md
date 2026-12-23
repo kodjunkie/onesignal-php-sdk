@@ -6,7 +6,7 @@
 
 <div align="center">
 
-OneSignal SDK for PHP developers with fluent API and supports Laravel / Lumen out of the box.
+OneSignal SDK for PHP developers with fluent API and supports Laravel out of the box.
 
 [![Latest Stable Version](http://poser.pugx.org/kodjunkie/onesignal-php-sdk/v)](https://packagist.org/packages/kodjunkie/onesignal-php-sdk) [![PHP Version Require](http://poser.pugx.org/kodjunkie/onesignal-php-sdk/require/php)](https://packagist.org/packages/kodjunkie/onesignal-php-sdk) [![Total Downloads](http://poser.pugx.org/kodjunkie/onesignal-php-sdk/downloads)](https://packagist.org/packages/kodjunkie/onesignal-php-sdk) [![tests](https://github.com/kodjunkie/onesignal-php-sdk/actions/workflows/php.yml/badge.svg?branch=master)](https://github.com/kodjunkie/onesignal-php-sdk/actions/workflows/php.yml) <a href="https://github.com/kodjunkie/onesignal-php-sdk/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-red.svg" alt="license: MIT" height="20"></a>
 
@@ -68,7 +68,7 @@ Each key is needed only by the methods that use it, so you can leave the other o
 [which key each method uses](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#keys) and
 [errors](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#errors).
 
-### Usage in Laravel / Lumen
+### Usage in Laravel
 
 Set these values in your `.env` file
 
@@ -78,19 +78,8 @@ ONESIGNAL_AUTH_KEY=
 ONESIGNAL_APP_ID=
 ```
 
-#### Register the service provider (lumen only)
-
-Add this line to your `bootstrap/app.php` file
-
-```php
-$app->register(Kodjunkie\OnesignalPhpSdk\OneSignalServiceProvider::class);
-
-// Register the facade (optional)
-// To use, must uncomment $app->withFacades()
-if (!class_exists('OneSignal')) {
-    class_alias(Kodjunkie\OnesignalPhpSdk\Facade::class, 'OneSignal');
-}
-```
+See the [Laravel guide](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/usage-laravel.md) for publishing
+the config, using your own HTTP client and testing.
 
 #### Code samples
 
