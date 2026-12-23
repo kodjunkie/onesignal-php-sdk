@@ -94,8 +94,18 @@ class PodcastController extends Controller
 
 ```
 
-The SDK is created once per request or queued job, and the next one reads the config again. So a worker can serve
-tenants with different keys. Set a tenant's keys before its first use.
+The SDK is created once per request, and once per job on a queue worker. The next one reads the config again, so a
+worker can serve tenants with different keys. Set a tenant's keys before its first use.
+
+Jobs that run in the current process (the `sync` driver and `dispatch_sync()`) share one instance with the code around
+them, and so does a command that loops over tenants. If you change the keys there, drop the instance first, or the next
+call still uses the old keys:
+
+```php
+app()->forgetInstance(\Kodjunkie\OnesignalPhpSdk\OneSignal::class);
+```
+
+Then use the facade or get `OneSignal` from the container again. One that was injected earlier keeps the old keys.
 
 ### Use your own HTTP client
 
@@ -142,7 +152,8 @@ $client = new Client(['handler' => HandlerStack::create($mock)]);
 $this->app->instance(ClientInterface::class, new GuzzleHttpClient($client));
 ```
 
-Or mock an endpoint through the facade. This also replaces a `OneSignal` that Laravel injects.
+Or mock an endpoint through the facade. This also replaces a `OneSignal` that Laravel injects. A test that runs a queue
+worker needs the canned client above, because the worker drops the mock before each job.
 
 ```php
 use Kodjunkie\OnesignalPhpSdk\Endpoints\Notification;
