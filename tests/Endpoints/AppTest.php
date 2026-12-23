@@ -92,7 +92,7 @@ class AppTest extends TestCase
     {
         $externalUserId = 'external-user-id';
         $payload = ['country_code' => "NG", 'state' => "F.C.T"];
-        $this->client->expects()->withAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['api_key'])->once()->andReturn($this->client);
         $this->client->expects()->put('apps/' . $this->config['app_id'] . '/users/' . $externalUserId, ['tags' => $payload])->once()->andReturn(true);
 
         $success = (bool)$this->app->updateTags($payload, $externalUserId);

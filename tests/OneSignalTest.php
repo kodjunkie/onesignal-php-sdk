@@ -16,6 +16,7 @@ use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 use Kodjunkie\OnesignalPhpSdk\Service;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class OneSignalTest extends TestCase
@@ -72,29 +73,122 @@ class OneSignalTest extends TestCase
     }
 
     /**
-     * @throws InvalidConfigurationException
+     * @throws OneSignalException
      */
-    public function test_throws_exception_for_invalid_api_key()
+    public function test_it_can_be_built_without_keys()
     {
-        $this->expectException(InvalidConfigurationException::class);
-        new OneSignal(['api_key' => '']);
+        $configs = [null, [], ['api_key' => null, 'auth_key' => null]];
+
+        foreach ($configs as $config) {
+            $oneSignal = $config === null ? new OneSignal() : new OneSignal($config);
+
+            $this->assertInstanceOf(App::class, $oneSignal->app());
+            $this->assertInstanceOf(Device::class, $oneSignal->device());
+            $this->assertInstanceOf(Notification::class, $oneSignal->notification());
+            $this->assertInstanceOf(Segment::class, $oneSignal->segment());
+        }
+    }
+
+    public static function missingKeys(): array
+    {
+        $cases = [];
+        foreach (['api_key' => 'device', 'auth_key' => 'app'] as $name => $endpoint) {
+            $other = $name === 'api_key' ? 'auth_key' : 'api_key';
+            $config = [$other => 'other-key', 'app_id' => 'app-1'];
+
+            $cases["$name missing"] = [$config, $endpoint, $name];
+            $cases["$name null"] = [$config + [$name => null], $endpoint, $name];
+            $cases["$name empty"] = [$config + [$name => ''], $endpoint, $name];
+            $cases["$name whitespace"] = [$config + [$name => " \t\n"], $endpoint, $name];
+        }
+
+        return $cases;
     }
 
     /**
-     * @throws InvalidConfigurationException
+     * @throws OneSignalException
      */
-    public function test_throws_exception_for_invalid_auth_key()
+    #[DataProvider('missingKeys')]
+    public function test_a_call_names_the_key_it_is_missing(array $config, string $endpoint, string $name)
     {
-        $this->expectException(InvalidConfigurationException::class);
-        new OneSignal(['auth_key' => '']);
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $oneSignal = $this->oneSignalOn($mock, $history, $config);
+
+        try {
+            $oneSignal->$endpoint()->getAll();
+            $this->fail("A call without $name must fail.");
+        } catch (InvalidConfigurationException $exception) {
+            $this->assertSame("Missing required credential [$name].", $exception->getMessage());
+            $this->assertCount(0, $history);
+        }
     }
 
     /**
+     * @throws OneSignalException
      */
-    public function test_throws_exception_for_invalid_configuration()
+    public function test_a_call_works_when_only_its_own_key_is_set()
     {
-        $this->expectException(InvalidConfigurationException::class);
-        new OneSignal();
+        $history = [];
+        $mock = new MockHandler(array_fill(0, 4, new Response(200, [], '{}')));
+
+        $appKeyOnly = $this->oneSignalOn($mock, $history, ['api_key' => 'rest-key', 'auth_key' => null, 'app_id' => 'app-1']);
+        $appKeyOnly->device()->getAll();
+        $appKeyOnly->app()->outcomes();
+        $appKeyOnly->app()->updateTags(['plan' => 'pro'], 'user-1');
+
+        $orgKeyOnly = $this->oneSignalOn($mock, $history, ['api_key' => null, 'auth_key' => 'org-key']);
+        $orgKeyOnly->app()->getAll();
+
+        $this->assertSame(
+            ['Basic rest-key', 'Basic rest-key', 'Basic rest-key', 'Basic org-key'],
+            array_map(fn(array $entry) => $entry['request']->getHeaderLine('Authorization'), $history)
+        );
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_a_key_is_trimmed_before_it_is_sent()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], '{}'), new Response(200, [], '[]')]);
+        $oneSignal = $this->oneSignalOn($mock, $history, [
+            'api_key' => " rest-key\n",
+            'auth_key' => "\torg-key ",
+            'app_id' => 'app-1',
+        ]);
+
+        $oneSignal->device()->getAll();
+        $oneSignal->app()->getAll();
+
+        $this->assertSame(
+            ['Basic rest-key', 'Basic org-key'],
+            array_map(fn(array $entry) => $entry['request']->getHeaderLine('Authorization'), $history)
+        );
+    }
+
+    /**
+     * @throws OneSignalException
+     */
+    public function test_update_tags_sends_the_api_key_and_an_encoded_user_id()
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(202, [], '{"success":true}')]);
+        $oneSignal = $this->oneSignalOn($mock, $history, ['api_key' => 'rest-key', 'app_id' => 'app-1']);
+
+        $body = $oneSignal->app()->updateTags(['plan' => 'pro'], 'user@mail.com/x');
+
+        $this->assertSame('{"success":true}', $body);
+        $this->assertCount(1, $history);
+        $request = $history[0]['request'];
+        $this->assertSame('PUT', $request->getMethod());
+        $this->assertSame(
+            'https://onesignal.com/api/v1/apps/app-1/users/user%40mail.com%2Fx',
+            (string)$request->getUri()
+        );
+        $this->assertSame('Basic rest-key', $request->getHeaderLine('Authorization'));
+        $this->assertSame(['tags' => ['plan' => 'pro']], json_decode((string)$request->getBody(), true));
     }
 
     /**
@@ -186,25 +280,12 @@ class OneSignalTest extends TestCase
         $this->assertInstanceOf(GuzzleHttpClient::class, $property->getValue(new OneSignal($config, null)));
     }
 
-    /**
-     * @throws OneSignalException
-     */
-    public function test_a_null_key_fails_as_in_v1()
+    private function oneSignalOn(MockHandler $mock, array &$history, array $config): OneSignal
     {
-        $history = [];
-        $mock = new MockHandler([new Response(200, [], '[]')]);
         $stack = HandlerStack::create($mock);
         $stack->push(Middleware::history($history));
-        $shared = new GuzzleHttpClient(new Client(['handler' => $stack]));
-        $oneSignal = new OneSignal(['api_key' => null, 'auth_key' => 'org-key'], $shared);
 
-        try {
-            $oneSignal->device()->getAll();
-            $this->fail('A null api_key must fail when the endpoint attaches it.');
-        } catch (\TypeError $error) {
-            $this->assertStringContainsString('withAuthKey()', $error->getMessage());
-            $this->assertCount(0, $history);
-        }
+        return new OneSignal($config, new GuzzleHttpClient(new Client(['handler' => $stack])));
     }
 
     /**

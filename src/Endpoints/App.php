@@ -2,7 +2,7 @@
 
 namespace Kodjunkie\OnesignalPhpSdk\Endpoints;
 
-use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
 
 class App extends Endpoint
@@ -10,34 +10,36 @@ class App extends Endpoint
     /**
      * View all apps
      * @return string
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/view-apps-apps
      */
     public function getAll(): string
     {
-        return $this->client()->get('apps');
+        return $this->orgClient()->get('apps');
     }
 
     /**
      * View an app
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/view-an-app
      */
     public function get(?string $appId = null): string
     {
-        return $this->client()->get('apps/' . $this->getAppId($appId));
+        return $this->orgClient()->get('apps/' . $this->pathId($this->getAppId($appId)));
     }
 
     /**
      * Create a new app
-     * @param array $body
+     * @param array $body OneSignal also requires organization_id here
      * @return string
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/create-an-app
      */
     public function create(array $body): string
     {
-        return $this->client()->post('apps', $body);
+        return $this->orgClient()->post('apps', $body);
     }
 
     /**
@@ -45,12 +47,12 @@ class App extends Endpoint
      * @param array $body
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/update-an-app
      */
     public function update(array $body, ?string $appId = null): string
     {
-        return $this->client()->put('apps/' . $this->getAppId($appId), $body);
+        return $this->orgClient()->put('apps/' . $this->pathId($this->getAppId($appId)), $body);
     }
 
     /**
@@ -58,12 +60,12 @@ class App extends Endpoint
      * @param string|null $appId
      * @param array $params
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/view-outcomes
      */
     public function outcomes(?string $appId = null, array $params = []): string
     {
-        return parent::client()->get('apps/' . $this->getAppId($appId) . '/outcomes', $params);
+        return $this->client()->get('apps/' . $this->pathId($this->getAppId($appId)) . '/outcomes', $params);
     }
 
     /**
@@ -72,21 +74,25 @@ class App extends Endpoint
      * @param string $externalUserId
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/edit-tags-with-external-user-id
      */
     public function updateTags(array $tags, string $externalUserId, ?string $appId = null): string
     {
-        return $this->client()->put('apps/' . $this->getAppId($appId) . '/users/' . $externalUserId, [
+        $path = 'apps/' . $this->pathId($this->getAppId($appId)) . '/users/' . $this->pathId($externalUserId);
+
+        return $this->client()->put($path, [
             'tags' => $tags
         ]);
     }
 
     /**
+     * The client that sends the organization key
      * @return ClientInterface
+     * @throws OneSignalException
      */
-    protected function client(): ClientInterface
+    private function orgClient(): ClientInterface
     {
-        return $this->client->withAuthKey($this->config['auth_key']);
+        return $this->clientWithKey('auth_key');
     }
 }
