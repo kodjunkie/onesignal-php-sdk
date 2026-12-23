@@ -7,6 +7,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Kodjunkie\OnesignalPhpSdk\Endpoints\Notification;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\AuthenticationException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
@@ -40,24 +41,39 @@ class KeyLeakTest extends TestCase
             'error response' => [
                 new Response(401, [], '{"errors":["Access denied."]}'),
                 AuthenticationException::class,
+                'getAll',
+                [],
             ],
             'transport failure' => [
                 static fn(RequestInterface $request) => new ConnectException('Connection refused', $request),
                 TransportException::class,
+                'getAll',
+                [],
+            ],
+            'notification not sent' => [
+                new Response(200, [], '{"id":"","errors":["All included players are not subscribed"]}'),
+                NotificationNotSentException::class,
+                'create',
+                [['included_segments' => ['All']]],
             ],
         ];
     }
 
     #[DataProvider('failures')]
-    public function test_it_never_shows_a_key(Response|\Closure $failure, string $expected)
-    {
+    public function test_it_never_shows_a_key(
+        Response|\Closure $failure,
+        string $expected,
+        string $method,
+        array $arguments
+    ) {
         $guzzle = new Client(['handler' => HandlerStack::create(new MockHandler([$failure]))]);
         $oneSignal = new OneSignal(
             ['api_key' => 'SECRET-app-key', 'auth_key' => 'SECRET-org-key', 'app_id' => 'app-1'],
             new GuzzleHttpClient($guzzle)
         );
         // The caller's frame holds everything that knows a key.
-        $call = static fn(OneSignal $sdk, Notification $endpoint, GuzzleHttpClient $keyed) => $endpoint->getAll();
+        $call = static fn(OneSignal $sdk, Notification $endpoint, GuzzleHttpClient $keyed) =>
+            $endpoint->$method(...$arguments);
 
         try {
             $call($oneSignal, $oneSignal->notification(), (new GuzzleHttpClient($guzzle))->withAuthKey('SECRET-app-key'));

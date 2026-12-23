@@ -6,6 +6,8 @@ namespace Kodjunkie\OnesignalPhpSdk\Http;
  * The transport behind every endpoint. An implementation returns the raw response body for any 2xx status.
  * For any other status it throws an ApiException, which ErrorMapper::toException() builds from the status,
  * body and headers. When no complete response arrived it throws a TransportException.
+ * For `POST notifications` it may also throw what ErrorMapper::notSent() returns for a 2xx response that
+ * sent nothing, so that the exception carries the response headers.
  */
 interface ClientInterface
 {

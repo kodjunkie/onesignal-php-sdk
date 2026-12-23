@@ -6,6 +6,7 @@ use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\AuthenticationException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\BadRequestException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\NotFoundException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\PermissionException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\RateLimitException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ServerException;
@@ -22,14 +23,8 @@ final class ErrorMapper
      */
     public static function toException(int $status, string $body, array $headers = []): ApiException
     {
-        // The Content-Type is ignored: OneSignal sends some JSON errors as text/plain.
-        $decoded = json_decode($body, true);
-        if (!is_array($decoded))
-            $decoded = [];
-
-        $errors = $decoded['errors'] ?? [];
-        if (!is_array($errors))
-            $errors = is_string($errors) && $errors !== '' ? [$errors] : [];
+        $decoded = self::decode($body);
+        $errors = self::errors($decoded);
 
         $class = match (true) {
             $status === 400, $status === 422 => BadRequestException::class,
@@ -41,17 +36,68 @@ final class ErrorMapper
             default => ApiException::class,
         };
 
-        return new $class(self::message($status, $errors, $decoded['error'] ?? null), $status, $errors, $body, $headers);
+        $message = self::message("OneSignal API error $status", $errors, $decoded['error'] ?? null);
+
+        return new $class($message, $status, $errors, $body, $headers);
+    }
+
+    /**
+     * Build the exception for a create-notification answer that sent nothing: an empty string `id` together
+     * with errors. A custom ClientInterface can use it for `POST notifications`.
+     * @param int $status the 2xx status of the response
+     * @param string $body
+     * @param array<string, string[]> $headers
+     * @return NotificationNotSentException|null null when the body does not report that
+     */
+    public static function notSent(int $status, string $body, array $headers = []): ?NotificationNotSentException
+    {
+        $decoded = self::decode($body);
+        // A real id means the push went out, so errors beside it must not make a caller send it again.
+        if (($decoded['id'] ?? null) !== '')
+            return null;
+
+        $errors = self::errors($decoded);
+        if (!$errors)
+            return null;
+
+        $message = self::message('OneSignal did not send the notification', $errors, $decoded['error'] ?? null);
+
+        return new NotificationNotSentException($message, $status, $errors, $body, $headers);
+    }
+
+    /**
+     * The Content-Type is ignored: OneSignal sends some JSON errors as text/plain.
+     * @param string $body
+     * @return array empty when the body is not a JSON object or list
+     */
+    private static function decode(string $body): array
+    {
+        $decoded = json_decode($body, true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * @param array $decoded
+     * @return array the `errors` value as an array, empty when there is none
+     */
+    private static function errors(array $decoded): array
+    {
+        $errors = $decoded['errors'] ?? [];
+        if (is_array($errors))
+            return $errors;
+
+        return is_string($errors) && $errors !== '' ? [$errors] : [];
     }
 
     /**
      * Messages end up in logs, so a keyed list contributes its name only: its values can be recipients.
-     * @param int $status
+     * @param string $prefix
      * @param array $errors
      * @param mixed $error the `error` value of the body, used when `errors` gives no text
      * @return string
      */
-    private static function message(int $status, array $errors, mixed $error): string
+    private static function message(string $prefix, array $errors, mixed $error): string
     {
         $texts = [];
         foreach ($errors as $key => $value) {
@@ -68,6 +114,6 @@ final class ErrorMapper
         if (!$texts && is_string($error) && $error !== '')
             $texts[] = $error;
 
-        return "OneSignal API error $status" . ($texts ? ': ' . implode('; ', $texts) : '.');
+        return $prefix . ($texts ? ': ' . implode('; ', $texts) : '.');
     }
 }

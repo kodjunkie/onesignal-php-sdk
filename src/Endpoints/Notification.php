@@ -2,7 +2,9 @@
 
 namespace Kodjunkie\OnesignalPhpSdk\Endpoints;
 
+use Kodjunkie\OnesignalPhpSdk\Exceptions\NotificationNotSentException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
+use Kodjunkie\OnesignalPhpSdk\Http\ErrorMapper;
 
 class Notification extends Endpoint
 {
@@ -52,14 +54,22 @@ class Notification extends Endpoint
      * Create a new notification
      * @param array $body
      * @return string
+     * @throws NotificationNotSentException when OneSignal accepts the request but sends nothing
      * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/create-notification
      */
     public function create(array $body): string
     {
-        return $this->client()->post('notifications', [
+        $response = $this->client()->post('notifications', [
             'app_id' => $this->getAppId($body['app_id'] ?? null)
         ] + $body);
+
+        // The default client has thrown already. A custom client may only return the body.
+        $notSent = ErrorMapper::notSent(200, $response);
+        if ($notSent !== null)
+            throw $notSent;
+
+        return $response;
     }
 
     /**

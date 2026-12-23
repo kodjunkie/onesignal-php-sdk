@@ -178,6 +178,13 @@ class GuzzleHttpClient implements ClientInterface
         if ($status < 200 || $status > 299)
             throw ErrorMapper::toException($status, $body, $response->getHeaders());
 
+        // OneSignal answers 2xx with an empty id when nobody can receive the push.
+        if ($method === 'POST' && $uri === 'notifications') {
+            $notSent = ErrorMapper::notSent($status, $body, $response->getHeaders());
+            if ($notSent !== null)
+                throw $notSent;
+        }
+
         return $body;
     }
 }

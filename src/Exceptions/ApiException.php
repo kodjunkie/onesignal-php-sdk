@@ -3,7 +3,8 @@
 namespace Kodjunkie\OnesignalPhpSdk\Exceptions;
 
 /**
- * Thrown for any response outside 2xx. Subclasses cover the common statuses.
+ * Thrown for any response outside 2xx, and for a 2xx answer to create-notification that sent nothing.
+ * Subclasses cover the common statuses and that case.
  */
 class ApiException extends OneSignalException
 {
