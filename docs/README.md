@@ -85,12 +85,13 @@ Every method returns the raw JSON string on success and throws otherwise. All ex
 | `ServerException` | the status is 500 to 599 |
 | `ApiException` | the status is any other one outside 2xx |
 | `NotificationNotSentException` | `notification()->create()` got a 2xx answer with an empty `id` and `errors` |
-| `TransportException` | no complete response arrived |
-| `InvalidConfigurationException` | a key is missing, blank or holds a control character |
+| `TransportException` | the request failed without a usable response, for example on a timeout |
+| `InvalidConfigurationException` | a key is missing, blank, not a string or holds a control character |
 | `InvalidArgumentException` | an ID, app ID or base URI is missing or refused, or the request could not be built |
 
 The status classes and `NotificationNotSentException` extend `ApiException`, so catching it catches them all.
-OneSignal answers some unknown IDs with 400 rather than 404, and some plan limits with 403.
+OneSignal answers some unknown IDs with 400 rather than 404, some plan limits with 403, and an Organization API key
+it cannot read with 400 rather than 401.
 
 ```php
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ApiException;
@@ -112,8 +113,8 @@ try {
 }
 ```
 
-The SDK never retries and never follows redirects. After a `TransportException` on `notification()->create()` the
-push may already have gone out, so a retry can send it twice.
+The SDK never retries and never follows redirects. After a `TransportException` or `ServerException` on
+`notification()->create()` the push may already have gone out, so a retry can send it twice.
 
 <a name="keys"></a>
 
@@ -164,7 +165,8 @@ it as an argument or as `app_id` in the body of `notification()->create()`, `dev
 ### Using your own HTTP client
 
 The second constructor argument replaces the HTTP client. To change Guzzle settings such as the timeout or a proxy,
-pass your own Guzzle client to `GuzzleHttpClient`. It then uses your timeout instead of the SDK's 30 seconds.
+pass your own Guzzle client to `GuzzleHttpClient`. Always set `timeout` on it: the SDK's 30 seconds no longer apply,
+and Guzzle waits forever by default.
 
 ```php
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;

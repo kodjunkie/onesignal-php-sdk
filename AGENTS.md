@@ -26,7 +26,7 @@ PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in pl
 - `withAuthKey()` returns a clone. Never mutate the shared transport.
 - `Endpoint::client()` sends `api_key`. `App` uses `orgClient()` to send `auth_key`; only `outcomes()` and `updateTags()` use `client()`.
 - Keys are checked at the call that needs them: a missing or blank one throws `InvalidConfigurationException` before any request.
-- Any non-2xx status throws through `ErrorMapper`, no response throws `TransportException`, and `Notification::create()` throws `NotificationNotSentException` when a 2xx answer sent nothing.
+- Any non-2xx status throws through `ErrorMapper`, no usable response throws `TransportException`, and `Notification::create()` throws `NotificationNotSentException` when a 2xx answer sent nothing.
 
 ## Conventions
 

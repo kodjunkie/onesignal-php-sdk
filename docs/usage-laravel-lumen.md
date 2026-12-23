@@ -119,5 +119,5 @@ public function handle(OneSignal $oneSignal): void
 }
 ```
 
-Take care when a job retries after a `TransportException`: the push may already have gone out, so a retry can send
+Take care when a job retries after a `TransportException` or `ServerException`: the push may already have gone out, so a retry can send
 it twice.
