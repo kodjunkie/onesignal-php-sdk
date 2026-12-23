@@ -2,7 +2,7 @@
 
 namespace Kodjunkie\OnesignalPhpSdk\Endpoints;
 
-use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 
 class Segment extends Endpoint
 {
@@ -11,12 +11,12 @@ class Segment extends Endpoint
      * @param array $body
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/create-segments
      */
     public function create(array $body, ?string $appId = null): string
     {
-        return $this->client()->post('apps/' . $this->getAppId($appId) . '/segments', $body);
+        return $this->client()->post('apps/' . $this->pathId($this->getAppId($appId)) . '/segments', $body);
     }
 
     /**
@@ -24,12 +24,14 @@ class Segment extends Endpoint
      * @param string $segmentId
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/delete-segments
      */
     public function delete(string $segmentId, ?string $appId = null): string
     {
-        return $this->client()->delete('apps/' . $this->getAppId($appId) . '/segments/' . $segmentId);
+        $path = 'apps/' . $this->pathId($this->getAppId($appId)) . '/segments/' . $this->pathId($segmentId);
+
+        return $this->client()->delete($path);
     }
 
 }

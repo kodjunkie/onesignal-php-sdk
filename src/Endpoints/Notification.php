@@ -2,7 +2,7 @@
 
 namespace Kodjunkie\OnesignalPhpSdk\Endpoints;
 
-use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidArgumentException;
+use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 
 class Notification extends Endpoint
 {
@@ -22,7 +22,7 @@ class Notification extends Endpoint
      * @param int $offset
      * @param int|null $kind
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/view-notifications
      */
     public function getAll(?string $appId = null, int $limit = 50, int $offset = 0, ?int $kind = null): string
@@ -40,26 +40,26 @@ class Notification extends Endpoint
      * @param string $notificationId
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/view-notification
      */
     public function get(string $notificationId, ?string $appId = null): string
     {
-        return $this->client()->get('notifications/' . $notificationId, ['app_id' => $this->getAppId($appId)]);
+        return $this->client()->get('notifications/' . $this->pathId($notificationId), ['app_id' => $this->getAppId($appId)]);
     }
 
     /**
      * Create a new notification
      * @param array $body
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/create-notification
      */
     public function create(array $body): string
     {
-        return $this->client()->post('notifications', array_merge([
-            'app_id' => $this->getAppId()
-        ], $body));
+        return $this->client()->post('notifications', [
+            'app_id' => $this->getAppId($body['app_id'] ?? null)
+        ] + $body);
     }
 
     /**
@@ -67,12 +67,12 @@ class Notification extends Endpoint
      * @param string $notificationId
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/cancel-notification
      */
     public function cancel(string $notificationId, ?string $appId = null): string
     {
-        return $this->client()->delete('notifications/' . $notificationId, ['app_id' => $this->getAppId($appId)]);
+        return $this->client()->delete('notifications/' . $this->pathId($notificationId), ['app_id' => $this->getAppId($appId)]);
     }
 
     /**
@@ -82,12 +82,12 @@ class Notification extends Endpoint
      * @param string $event
      * @param string|null $appId
      * @return string
-     * @throws InvalidArgumentException
+     * @throws OneSignalException
      * @see https://documentation.onesignal.com/reference/notification-history
      */
     public function history(string $notificationId, string $email, string $event, ?string $appId = null): string
     {
-        return $this->client()->post('notifications/' . $notificationId . '/history', [
+        return $this->client()->post('notifications/' . $this->pathId($notificationId) . '/history', [
             'app_id' => $this->getAppId($appId),
             'email' => $email,
             'events' => $event
