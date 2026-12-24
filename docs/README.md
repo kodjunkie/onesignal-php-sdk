@@ -3,6 +3,8 @@
 Using this package in a Laravel
 project? [Click for more examples](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/usage-laravel.md)
 
+Moving from version 1? Read the [upgrade notes](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/UPGRADING.md).
+
 ## OneSignal PHP SDK
 
 **See**: https://documentation.onesignal.com/reference
@@ -273,6 +275,15 @@ $response = $oneSignal->app()->updateTags([
     'state' => "F.C.T"
 ], $externalUserId);
 ```
+
+OneSignal treats this endpoint as [legacy](#legacy). This SDK has no replacement yet, and `updateTags()` stays for all of version 2.
+
+<a name="legacy"></a>
+
+### Legacy device endpoints
+
+OneSignal treats all `device()` endpoints as legacy. This SDK has no replacement yet, and the methods stay for all of
+version 2.
 
 <a name="device+getAll"></a>
 
