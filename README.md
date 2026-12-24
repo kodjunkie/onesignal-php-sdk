@@ -17,7 +17,9 @@ OneSignal SDK for PHP developers with fluent API and supports Laravel out of the
 
 ## Why use this package?
 
-> This is the only package out there that is a breeze to set up, and have a fluent / standardized API across endpoints.
+- All endpoints work the same way: `$oneSignal->notification()->create([...])`.
+- A failed request throws an exception that tells you what went wrong.
+- Laravel finds the package by itself, with a facade and a config file.
 
 ## Versions
 
