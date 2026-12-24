@@ -1,6 +1,6 @@
 # OneSignal PHP SDK
 
-PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in plain PHP, with Laravel integration. Current work is the next major version: hardening, dependency upgrades and wider Laravel support.
+PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in plain PHP, with Laravel integration. Version 2 is current; version 1 gets security fixes only, from the `1.x` branch, until 30 June 2027.
 
 **Core value:** a call either succeeds or fails loudly. API errors must never reach the caller disguised as a successful response.
 
@@ -8,7 +8,7 @@ PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in pl
 
 - PHP 8.2 minimum.
 - Target range is Laravel 10 to 13 and Guzzle `^7.8.2 || ^8.0`. Do not rely on APIs removed in Guzzle 8.
-- Breaking changes ship only in the new major version. `1.x` holds the current major; `master` is the default branch; work happens on `dev`.
+- Breaking changes ship only in a new major version. `1.x` is for security fixes to version 1; `master` is the default branch; work happens on `dev`.
 - Existing endpoints only, no new OneSignal API surface.
 - Settle which key an endpoint needs, and how an HTTP 200 with an empty `id` behaves, by live API calls with keys the maintainer provides, not from docs alone.
 
