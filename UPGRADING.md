@@ -73,8 +73,8 @@ back to you, also with `errors` beside it.
 +}
 ```
 
-A queued job now fails here, and on a refused request, and your queue retries it. Catch the exception in the job where
-an empty audience is normal.
+A queued job now fails here, and on a refused request. Your queue runs it again if the job has tries left. Catch the
+exception in the job where an empty audience is normal.
 
 **Find it:** `notification()->create(`.
 
