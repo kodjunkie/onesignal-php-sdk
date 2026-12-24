@@ -20,7 +20,15 @@ Stay on `^1.1` if you use Lumen, Laravel 5.5 to 9 or PHP below 8.2. Version 1 ge
    into a queued closure, or into the cache or a session. If it does, follow
    [`OneSignal` and endpoint objects cannot be serialized](#onesignal-and-endpoint-objects-cannot-be-serialized), and
    let queued jobs that hold an SDK object finish before the new version goes live.
-3. Run `composer require kodjunkie/onesignal-php-sdk:^2.0`. Add `--with-all-dependencies` if Composer asks for it.
+3. Run `composer require kodjunkie/onesignal-php-sdk:^2.0`. If Composer refuses because of a locked package, such as an
+   older Guzzle, let it update that package too:
+
+   ```bash
+   composer require kodjunkie/onesignal-php-sdk:^2.0 guzzlehttp/guzzle:^7.8.2 --with-dependencies
+   ```
+
+   On Laravel 10 and 11, leave out `--with-all-dependencies`. All releases of those two versions have open security
+   advisories, so current Composer versions refuse to resolve `laravel/framework` again.
 4. Go through your calls to the SDK. Each one now throws when it fails, so read
    [Error responses throw](#error-responses-throw),
    [A notification nobody receives throws](#a-notification-nobody-receives-throws) and
