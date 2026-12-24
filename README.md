@@ -19,6 +19,20 @@ OneSignal SDK for PHP developers with fluent API and supports Laravel out of the
 
 > This is the only package out there that is a breeze to set up, and have a fluent / standardized API across endpoints.
 
+## Versions
+
+| Version | PHP | Laravel | Guzzle | Status |
+|---|---|---|---|---|
+| 2 | `^8.2` | 10 to 13 | `^7.8.2` or `^8.0` | current |
+| 1 | `^7.0` or `^8.0` | 5.5 to 12, and Lumen | `^6.3` or `^7.0` | security fixes only, until 30 June 2027 |
+
+Laravel 13 needs PHP 8.3 or newer. CI runs version 2 with Laravel 10 on PHP 8.2 and 8.3, Laravel 11 on PHP 8.2 to 8.4,
+Laravel 12 on PHP 8.2 to 8.5 and Laravel 13 on PHP 8.3 to 8.6. Security support for PHP 8.2 ends on 31 December 2026.
+
+Version 1 gets security fixes only, until 30 June 2027, from the `1.x` branch. Stay on `^1.1` if you use Lumen or
+Laravel 5.5 to 9. Before you move to version 2, read the
+[upgrade notes](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/UPGRADING.md).
+
 ## Installation
 
 **NOTE:** For `laravel` users, this package registers itself automatically.
@@ -92,12 +106,12 @@ try {
     $oneSignal = app()->make('onesignal');
     
     // Using the API
-    // Get all devices
-    $response = $oneSignal->device()->getAll($appId, $limit, $offset);
+    // Get all notifications
+    $response = $oneSignal->notification()->getAll($appId, $limit, $offset);
     
     // Using the facade, the code above will look like this
     // with "app_id" provided in the config
-    $response = OneSignal::device()->getAll(null, $limit, $offset);
+    $response = OneSignal::notification()->getAll(null, $limit, $offset);
     
     dd($response);
 } catch (OneSignalException $exception) {
