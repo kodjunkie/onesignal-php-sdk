@@ -1,0 +1,67 @@
+name: release
+
+# Publishes a version when a pull request titled "Release x.y.z" was merged into master and the tests passed there.
+# The text of the pull request becomes the release notes, with GitHub's list of changes below it.
+# GitHub runs this file from the default branch (master) only. Versions of 1.x are released by hand.
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    # Only the run of a push to master counts: not a pull request, and not the weekly run.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+
+    steps:
+      - name: Publish the version in the title of the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          # Only a branch of this repository counts: the author of a pull request from a fork can change its title
+          # after the merge.
+          number=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\" and .base.ref == \"master\" and .head.repo.full_name == \"$GH_REPO\") | .number")
+          if [ -z "$number" ]; then echo "No merged pull request for $SHA. Nothing to release."; exit 0; fi
+
+          title=$(gh pr view "$number" --json title --jq .title)
+          if [[ ! $title =~ ^Release\ v?[0-9] ]]; then echo "Pull request $number is not a release."; exit 0; fi
+          [[ $title =~ ^Release\ (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+            fail "The title of pull request $number must be \"Release x.y.z\"."
+          version=${title#Release }
+
+          tags=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[] | "\(.ref | ltrimstr("refs/tags/v")) \(.object.sha)"')
+          tagged=$(awk -v version="$version" '$1 == version { print $2 }' <<<"$tags")
+          if [ "$tagged" = "$SHA" ]; then echo "v$version is already on this commit."; exit 0; fi
+          [ -z "$tagged" ] || fail "v$version is already on another commit. A published tag never moves: use a new version."
+
+          # A tag cannot be taken back, so a typing error such as 2.10.0 for 2.1.0 must not get through.
+          latest=$(awk '{ print $1 }' <<<"$tags" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          IFS=. read -r major minor patch <<<"$latest"
+          case $version in
+            "$major.$minor.$((patch + 1))" | "$major.$((minor + 1)).0" | "$((major + 1)).0.0") ;;
+            *) fail "$version does not follow $latest." ;;
+          esac
+
+          gh pr view "$number" --json body --jq .body > notes.md
+          gh release create "v$version" --target "$SHA" --title "v$version" --notes-file notes.md --generate-notes --notes-start-tag "v$latest"
