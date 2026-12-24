@@ -75,6 +75,7 @@ class App extends Endpoint
      * @param string|null $appId
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/edit-tags-with-external-user-id
      */
     public function updateTags(array $tags, string $externalUserId, ?string $appId = null): string

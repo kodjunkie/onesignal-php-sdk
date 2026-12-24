@@ -29,6 +29,7 @@ class Device extends Endpoint
      * @param int $offset
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/view-devices
      */
     public function getAll(?string $appId = null, int $limit = 300, int $offset = 0): string
@@ -47,6 +48,7 @@ class Device extends Endpoint
      * @param string|null $emailAuthHash
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/view-device
      */
     public function get(string $playerId, ?string $appId = null, ?string $emailAuthHash = null): string
@@ -62,6 +64,7 @@ class Device extends Endpoint
      * @param array $body
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/add-a-device
      */
     public function create(array $body): string
@@ -77,6 +80,7 @@ class Device extends Endpoint
      * @param array $body
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/edit-device
      */
     public function update(string $playerId, array $body): string
@@ -92,6 +96,7 @@ class Device extends Endpoint
      * @param string|null $appId
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/delete-user-record
      */
     public function delete(string $playerId, ?string $appId = null): string
@@ -105,6 +110,7 @@ class Device extends Endpoint
      * @param array $body
      * @return string
      * @throws OneSignalException
+     * @deprecated OneSignal treats this endpoint as legacy. This SDK has no replacement yet, and the method stays for all of version 2.
      * @see https://documentation.onesignal.com/reference/csv-export
      */
     public function export(?string $appId = null, array $body = []): string
