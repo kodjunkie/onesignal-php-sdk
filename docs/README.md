@@ -31,7 +31,7 @@ Moving from version 1? Read the [upgrade notes](https://github.com/kodjunkie/one
         * [->notification()](#notification+object) ⇒ <code>Notification::class</code>
             * [->getAll(string $appId = null, int $limit = 50, int $offset = 0, int $kind = null)](#notification+getAll)
               ⇒ <code>JSON</code>
-            * [->get(string $notificationId, string $appId = null)](#notification+getAll) ⇒ <code>JSON</code>
+            * [->get(string $notificationId, string $appId = null)](#notification+get) ⇒ <code>JSON</code>
             * [->create(array $body)](#notification+create) ⇒ <code>JSON</code>
             * [->cancel(string $notificationId, string $appId = null)](#notification+cancel) ⇒ <code>JSON</code>
             * [->history(string $notificationId, string $email, string $event, string $appId = null)](#notification+history)
@@ -88,7 +88,7 @@ Every method returns the raw JSON string on success and throws otherwise. All ex
 | `ApiException` | the status is any other one outside 2xx |
 | `NotificationNotSentException` | `notification()->create()` got a 2xx answer with an empty `id` and `errors` |
 | `TransportException` | the request failed without a usable response, for example on a timeout, when the body was cut off or when `notification()->create()` got an empty answer |
-| `InvalidConfigurationException` | a key is missing, blank, not a string or holds a control character |
+| `InvalidConfigurationException` | a key is missing or blank, cannot be read as a string (an array, for example) or holds a control character |
 | `InvalidArgumentException` | an ID, app ID or base URI is missing or refused, or the request could not be built |
 
 The status classes and `NotificationNotSentException` extend `ApiException`, so catching it catches them all.

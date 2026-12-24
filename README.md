@@ -127,5 +127,5 @@ composer test
 
 ## License
 
-This project is opened under the [MIT 2.0 License](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/LICENSE)
+This project is opened under the [MIT License](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/LICENSE)
 which allows very broad use for both academic and commercial purposes.
