@@ -17,7 +17,9 @@ OneSignal SDK for PHP developers with fluent API and supports Laravel / Lumen ou
 
 ## Why use this package?
 
-> This is the only package out there that is a breeze to set up, and have a fluent / standardized API across endpoints.
+- All endpoints work the same way: `$oneSignal->notification()->create([...])`.
+- It runs on PHP 7.0 and newer, with Laravel 5.5 to 12 or Lumen.
+- Laravel finds the package by itself, with a facade and a config file.
 
 ## Installation
 
