@@ -499,6 +499,9 @@ Not breaking: `new OneSignal($config, $client)` takes your client as an optional
 now, because the SDK treats what your client returns as a success. The full list of rules is under
 [Using your own HTTP client](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#http-client).
 
+If your client wraps another one, pass the key on: call `withAuthKey($key)` on the wrapped client too, and keep what it
+returns in your copy (`$copy->client = $this->client->withAuthKey($key);`).
+
 **Find it:** `implements ClientInterface`, `setAuthKey` and `getAuthKey`.
 
 **Before**
