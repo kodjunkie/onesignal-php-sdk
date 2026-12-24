@@ -1,6 +1,7 @@
 name: release
 
-# Publishes a version when a pull request titled "Release x.y.z" was merged into master and the tests passed there.
+# Publishes a version when a pull request titled "Release 2.1.0", or "Release patch", "Release minor" or "Release major",
+# was merged into master and the tests passed there. More text may follow after a colon.
 # The text of the pull request becomes the release notes, with GitHub's list of changes below it.
 # GitHub runs this file from the default branch (master) only. Versions of 1.x are released by hand.
 on:
@@ -44,23 +45,29 @@ jobs:
           number=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\" and .base.ref == \"master\" and .head.repo.full_name == \"$GH_REPO\") | .number")
           if [ -z "$number" ]; then echo "No merged pull request for $SHA. Nothing to release."; exit 0; fi
 
+          # "Release 2.1.0", "Release v2.1.0: any text", "Release patch", "Release minor: any text" or "Release major".
           title=$(gh pr view "$number" --json title --jq .title)
-          if [[ ! $title =~ ^Release\ v?[0-9] ]]; then echo "Pull request $number is not a release."; exit 0; fi
-          [[ $title =~ ^Release\ (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
-            fail "The title of pull request $number must be \"Release x.y.z\"."
-          version=${title#Release }
+          if [[ $title =~ ^Release\ v?([0-9][^\ :]*) ]]; then
+            wanted=${BASH_REMATCH[1]}
+          elif [[ $title =~ ^Release\ (patch|minor|major)(:.*)?$ ]]; then
+            wanted=${BASH_REMATCH[1]}
+          else
+            echo "Pull request $number is not a release."; exit 0
+          fi
 
           tags=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[] | "\(.ref | ltrimstr("refs/tags/v")) \(.object.sha)"')
-          tagged=$(awk -v version="$version" '$1 == version { print $2 }' <<<"$tags")
-          if [ "$tagged" = "$SHA" ]; then echo "v$version is already on this commit."; exit 0; fi
-          [ -z "$tagged" ] || fail "v$version is already on another commit. A published tag never moves: use a new version."
+          # A second run for the same commit must not publish the next version.
+          released=$(awk -v sha="$SHA" '$2 == sha { print $1 }' <<<"$tags")
+          if [ -n "$released" ]; then echo "This commit is already released as v$released."; exit 0; fi
 
-          # A tag cannot be taken back, so a typing error such as 2.10.0 for 2.1.0 must not get through.
           latest=$(awk '{ print $1 }' <<<"$tags" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           IFS=. read -r major minor patch <<<"$latest"
-          case $version in
-            "$major.$minor.$((patch + 1))" | "$major.$((minor + 1)).0" | "$((major + 1)).0.0") ;;
-            *) fail "$version does not follow $latest." ;;
+          # A tag cannot be taken back, so a typing error such as 2.10.0 for 2.1.0 must not get through.
+          case $wanted in
+            patch | "$major.$minor.$((patch + 1))") version=$major.$minor.$((patch + 1)) ;;
+            minor | "$major.$((minor + 1)).0") version=$major.$((minor + 1)).0 ;;
+            major | "$((major + 1)).0.0") version=$((major + 1)).0.0 ;;
+            *) fail "Version $wanted in the title of pull request $number does not follow $latest." ;;
           esac
 
           gh pr view "$number" --json body --jq .body > notes.md

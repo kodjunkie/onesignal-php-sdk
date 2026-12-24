@@ -9,7 +9,7 @@ PHP SDK for the OneSignal REST API (`kodjunkie/onesignal-php-sdk`), usable in pl
 - PHP 8.2 minimum.
 - Target range is Laravel 10 to 13 and Guzzle `^7.8.2 || ^8.0`. Do not rely on APIs removed in Guzzle 8.
 - Breaking changes ship only in a new major version. `1.x` is for security fixes to version 1; `master` is the default branch; work happens on `dev`.
-- Merging a pull request titled `Release x.y.z` from a branch of this repository into `master` publishes that version once CI is green there (`.github/workflows/release.yml`). Only the maintainer merges it. A published tag never moves, and versions of `1.x` are released by hand.
+- Merging a pull request titled `Release x.y.z`, `Release patch`, `Release minor` or `Release major` (more text after a colon) from a branch of this repository into `master` publishes that version once CI is green there (`.github/workflows/release.yml`). Only the maintainer merges it. A published tag never moves, and versions of `1.x` are released by hand.
 - Existing endpoints only, no new OneSignal API surface.
 - Settle which key an endpoint needs, and how an HTTP 200 with an empty `id` behaves, by live API calls with keys the maintainer provides, not from docs alone.
 
