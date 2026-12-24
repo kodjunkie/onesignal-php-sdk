@@ -37,8 +37,8 @@ jobs:
       LEG_PHP: ${{ matrix.php }}
       LEG_LARAVEL: ${{ matrix.laravel }}
       LEG_GUZZLE: ${{ matrix.guzzle }}
-      # Composer refuses every release of the older Laravel versions. The block is off for these legs only.
-      COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ matrix.laravel == '12' && '1' || '0' }}
+      # Composer refuses the releases of Laravel 5.5 to 9. The block is off for these legs only.
+      COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ (matrix.laravel == '11' || matrix.laravel == '12') && '1' || '0' }}
       COMPOSER_PREFER_LOWEST: ${{ matrix.lowest && '1' || '0' }}
 
     steps:
