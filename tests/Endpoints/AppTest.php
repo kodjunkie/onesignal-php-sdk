@@ -36,7 +36,7 @@ class AppTest extends TestCase
 
     public function test_it_can_get_all_apps()
     {
-        $this->client->expects()->setAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
         $this->client->expects()->get('apps')->once()->andReturn(true);
 
         $success = (bool)$this->app->getAll();
@@ -45,7 +45,7 @@ class AppTest extends TestCase
 
     public function test_it_can_get_an_app()
     {
-        $this->client->expects()->setAuthKey($this->config['auth_key'])->twice()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['auth_key'])->twice()->andReturn($this->client);
 
         // Called with the default config "app id"
         $this->client->expects()->get('apps/' . $this->config['app_id'])->once()->andReturn(true);
@@ -61,7 +61,7 @@ class AppTest extends TestCase
     public function test_it_can_create_an_app()
     {
         $payload = ['name' => 'Demo App'];
-        $this->client->expects()->setAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
         $this->client->expects()->post('apps', $payload)->once()->andReturn(true);
 
         $success = (bool)$this->app->create($payload);
@@ -71,7 +71,7 @@ class AppTest extends TestCase
     public function test_it_can_update_an_app()
     {
         $payload = ['name' => 'Updated App'];
-        $this->client->expects()->setAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
         $this->client->expects()->put('apps/' . $this->config['app_id'], $payload)->once()->andReturn(true);
 
         $success = (bool)$this->app->update($payload);
@@ -81,7 +81,7 @@ class AppTest extends TestCase
     public function test_it_can_view_outcomes()
     {
         $payload = ['outcome_names' => ['os__session_duration.count', 'os__click.count']];
-        $this->client->expects()->setAuthKey($this->config['api_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['api_key'])->once()->andReturn($this->client);
         $this->client->expects()->get('apps/' . $this->config['app_id'] . '/outcomes', $payload)->once()->andReturn(true);
 
         $success = (bool)$this->app->outcomes(null, $payload);
@@ -92,7 +92,7 @@ class AppTest extends TestCase
     {
         $externalUserId = 'external-user-id';
         $payload = ['country_code' => "NG", 'state' => "F.C.T"];
-        $this->client->expects()->setAuthKey($this->config['auth_key'])->once()->andReturn($this->client);
+        $this->client->expects()->withAuthKey($this->config['api_key'])->once()->andReturn($this->client);
         $this->client->expects()->put('apps/' . $this->config['app_id'] . '/users/' . $externalUserId, ['tags' => $payload])->once()->andReturn(true);
 
         $success = (bool)$this->app->updateTags($payload, $externalUserId);

@@ -2,28 +2,30 @@
 
 namespace Kodjunkie\OnesignalPhpSdk;
 
-use Illuminate\Support\Arr;
-use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidConfigurationException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\InvalidEndpointException;
+use Kodjunkie\OnesignalPhpSdk\Http\ClientInterface;
 use Kodjunkie\OnesignalPhpSdk\Http\GuzzleHttpClient;
 
 abstract class Service
 {
     /**
-     * @var array
+     * @var \SensitiveParameterValue holds the config array, so that dumps and traces do not show the keys
      */
-    private $config;
+    private readonly \SensitiveParameterValue $config;
+
+    /**
+     * @var ClientInterface
+     */
+    private readonly ClientInterface $client;
 
     /**
      * @param array $config
-     * @throws InvalidConfigurationException
+     * @param ClientInterface|null $client
      */
-    final public function __construct(array $config = [])
+    final public function __construct(#[\SensitiveParameter] array $config = [], ?ClientInterface $client = null)
     {
-        if (!Arr::has($config, ['api_key', 'auth_key']))
-            throw new InvalidConfigurationException('Missing required credentials [api_key and/or auth_key].');
-
-        $this->config = $config;
+        $this->config = new \SensitiveParameterValue($config);
+        $this->client = $client ?? new GuzzleHttpClient;
     }
 
     /**
@@ -37,6 +39,6 @@ abstract class Service
         if (!class_exists($endpoint))
             throw new InvalidEndpointException("Endpoint not found [$endpoint].");
 
-        return new $endpoint(new GuzzleHttpClient, $this->config);
+        return new $endpoint($this->client, $this->config->getValue());
     }
 }

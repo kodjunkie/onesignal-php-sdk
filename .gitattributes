@@ -5,3 +5,6 @@
 .gitignore             export-ignore
 onesignal.png          export-ignore
 phpunit.xml            export-ignore
+phpunit.10.xml         export-ignore
+AGENTS.md              export-ignore
+CLAUDE.md              export-ignore
