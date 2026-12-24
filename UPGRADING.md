@@ -316,8 +316,8 @@ $oneSignal->app()->updateTags($tags, $externalUserId);
 
 A queued job, mailable, notification or closure that holds one now fails when you dispatch it, also with the `sync`
 driver. Storing one in the cache or a session fails too. This is on purpose: version 1 wrote both keys there in plain
-text, unless you encrypted the job or the session. Take the object in `handle()` instead, or resolve it inside the
-closure. You can make that change while you are still on version 1. Without Laravel, create the object where you use it.
+text, unless you encrypted the job or the session. In a job, take the object in `handle()` instead. Anywhere else,
+create it or get it from the container where you use it. You can make that change while you are still on version 1.
 
 Version 2 cannot load what version 1 stored that way (you get a `TypeError`), so let those jobs finish and remove such
 cache and session entries before the upgrade. The keys stay readable in what is left, such as failed jobs and backups,
