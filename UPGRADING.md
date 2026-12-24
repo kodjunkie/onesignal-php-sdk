@@ -18,8 +18,8 @@ In the examples, lines with `-` are version 1 and lines with `+` are version 2. 
    composer require kodjunkie/onesignal-php-sdk:^2.0 guzzlehttp/guzzle:^7.8.2 --with-dependencies
    ```
 
-   On Laravel 10 and 11, leave out `--with-all-dependencies`: Composer blocks all their releases because of open
-   security advisories.
+   Composer may suggest `--with-all-dependencies` instead. That fails on Laravel 10 and 11, because Composer blocks all
+   their releases for open security advisories.
 4. List the files that use the SDK, then go through the sections below. [Small changes](#small-changes) is for you too.
 
    ```bash
@@ -47,6 +47,9 @@ Version 1 returned the body of a 4xx answer like a result. Version 2 throws for 
 +    $errors = $exception->getErrors();
 +}
 ```
+
+`getErrors()` returns the `errors` value as an array, empty if there is none. The exception message holds the text from
+`errors` or `error`. A call without a `try` now throws where your code went on before.
 
 If you catch several classes, put the narrow ones first: `NotificationNotSentException`, `ApiException`,
 `OneSignalException`. See [all exceptions](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#errors).
@@ -107,6 +110,8 @@ or blank key does, so move your `try` there. See
 **Find it:** `InvalidConfigurationException`, and each `try` around `new OneSignal(`.
 
 ### `updateTags()` sends the app API key
+
+It sent `auth_key` before. In Laravel, check `ONESIGNAL_API_KEY` and `ONESIGNAL_AUTH_KEY` in your environment.
 
 ```diff
  $oneSignal = new OneSignal([
@@ -210,7 +215,7 @@ The package binds `OneSignal` as scoped, so a queue worker and Octane drop an in
 
 ### `withAuthKey()` replaces `getAuthKey()` and `setAuthKey()`
 
-It returns a copy, and the SDK sends through that copy. If your client wraps another one, pass the key on.
+It returns a copy, and the SDK sends through that copy.
 
 ```diff
 -public function getAuthKey(): string { return $this->authKey; }
@@ -218,15 +223,17 @@ It returns a copy, and the SDK sends through that copy. If your client wraps ano
 +public function withAuthKey(#[\SensitiveParameter] string $key): static
 +{
 +    $copy = clone $this;
-+    $copy->authKey = $key; // when wrapping: $copy->client = $this->client->withAuthKey($key);
++    $copy->authKey = $key;
 +
 +    return $copy;
 +}
 ```
 
-- Neither property can be `readonly`.
+- A client that wraps another one has no key of its own. Write `$copy->client = $this->client->withAuthKey($key);` in
+  place of the `authKey` line.
+- The property you set on the copy cannot be `readonly`.
 - What your client writes to its own properties while it sends stays in the copy. Keep a counter or a log in an object
-  that the copies share.
+  that the copies share, such as an `ArrayObject` you create in the constructor.
 - Your client has to throw for errors: the SDK takes what it returns as a success. See
   [the rules for a client](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#http-client).
 
