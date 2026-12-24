@@ -165,8 +165,8 @@ So does the cache or a session. Version 1 wrote both keys there in plain text.
  }
 ```
 
-Outside a job, get the object from the container where you use it. The container builds it from your config: for a
-tenant with other keys, pass the tenant's ID and build the object in `handle()`.
+The container builds the object from your config. If your job held one with other keys, such as a tenant's, pass the
+tenant's ID to the job and build the object in `handle()`. Outside a job, get the object where you use it.
 
 This change works on version 1 too. Make it first, let the old jobs finish, and remove such cache and session entries:
 version 2 cannot load them. The keys stay readable in failed jobs and backups, so replace them if others can read those.
