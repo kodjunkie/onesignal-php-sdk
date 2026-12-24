@@ -1,0 +1,118 @@
+name: tests 1.x
+
+on:
+  push:
+    branches: ['1.x']
+  pull_request:
+    branches: ['1.x']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Laravel ${{ matrix.laravel }}, PHP ${{ matrix.php }}, Guzzle ${{ matrix.guzzle }}${{ matrix.lowest && ', lowest' || '' }}
+    # Not ubuntu-latest: PHP 7 has to be available on the runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # laravel is the version of illuminate/support. It, php and guzzle are checked below.
+        include:
+          # The oldest version of every dependency that the tests run on.
+          - { laravel: '5.5.0', php: '7.3', guzzle: '6.3.0', lowest: true }
+          - { laravel: '5.8', php: '7.3', guzzle: '6.5' }
+          - { laravel: '8', php: '7.4', guzzle: '7' }
+          - { laravel: '9', php: '8.0', guzzle: '7' }
+          - { laravel: '11', php: '8.2', guzzle: '7' }
+          - { laravel: '12', php: '8.6', guzzle: '7' }
+
+    env:
+      LEG_PHP: ${{ matrix.php }}
+      LEG_LARAVEL: ${{ matrix.laravel }}
+      LEG_GUZZLE: ${{ matrix.guzzle }}
+      # Composer refuses every release of the older Laravel versions. The block is off for these legs only.
+      COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ matrix.laravel == '12' && '1' || '0' }}
+      COMPOSER_PREFER_LOWEST: ${{ matrix.lowest && '1' || '0' }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: >-
+          composer update --prefer-dist --no-interaction --no-progress
+          --with "illuminate/support:^$LEG_LARAVEL" --with "guzzlehttp/guzzle:^$LEG_GUZZLE"
+
+      - name: Check that the leg got the versions in its name
+        run: |
+          # The PHP code is single-quoted on purpose: $argv belongs to PHP, not to the shell.
+          # shellcheck disable=SC2016
+          installed() {
+            php -r 'require "vendor/composer/InstalledVersions.php"; echo Composer\InstalledVersions::getVersion($argv[1]);' "$1"
+          }
+          check() {
+            echo "$1: want $2, got $3"
+            [[ "$3." == "$2."* ]]
+          }
+          check PHP "$LEG_PHP" "$(php -r 'echo PHP_VERSION;')"
+          check Laravel "$LEG_LARAVEL" "$(installed illuminate/support)"
+          check Guzzle "$LEG_GUZZLE" "$(installed guzzlehttp/guzzle)"
+
+      - name: Run the tests
+        run: composer test
+
+  # PHPUnit 9 needs PHP 7.3, so the older versions are linted only.
+  lint:
+    name: Lint, PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.0', '7.1', '7.2']
+
+    env:
+      LEG_PHP: ${{ matrix.php }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+
+      - name: Lint with every error level on
+        run: |
+          [[ "$(php -r 'echo PHP_VERSION;')" == "$LEG_PHP."* ]]
+          out=$(find src config -name '*.php' -print0 | xargs -0 -n1 php -d error_reporting=-1 -d display_errors=1 -l 2>&1) || { echo "$out"; exit 1; }
+          if grep -v '^No syntax errors detected' <<<"$out" | grep .; then exit 1; fi
+
+  ci:
+    name: CI
+    if: always()
+    needs: [tests, lint]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every job passed
+        run: |
+          echo "tests: ${{ needs.tests.result }}, lint: ${{ needs.lint.result }}"
+          test "${{ needs.tests.result }} ${{ needs.lint.result }}" = "success success"
