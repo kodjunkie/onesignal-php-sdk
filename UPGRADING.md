@@ -42,8 +42,8 @@ Stay on `^1.1` if you use Lumen, Laravel 5.5 to 9 or PHP below 8.2. Version 1 ge
    grep -rnE 'OnesignalPhpSdk\\(Endpoints|Http)|onesignal\.|forgetInstance|clearResolvedInstance|dispatch_?[Ss]ync|instance\(.*[Oo]ne[Ss]ignal|[Oo]ne[Ss]ignal::swap' --include='*.php' --exclude-dir=vendor --exclude-dir=storage .
    ```
 
-   If both print nothing, go to step 6. A hit is a place to look at: read the entry, or the row under
-   [Small changes](#small-changes), that names the term. For a class that uses `Endpoints` or `Http`, read
+   A hit is a place to look at: read the entry, or the row under [Small changes](#small-changes), that names the term.
+   Read the table of small changes also if both print nothing. For a class that uses `Endpoints` or `Http`, read
    [Your own HTTP client or subclasses](#your-own-http-client-or-subclasses).
 6. In Laravel, clear a cached config, build it again and restart your queue workers.
 7. Run your tests.
@@ -187,6 +187,7 @@ try {
 **After**
 
 ```php
+use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\ServerException;
 use Kodjunkie\OnesignalPhpSdk\Exceptions\TransportException;
 
@@ -197,6 +198,8 @@ try {
     $status = $exception->getStatusCode();
 } catch (TransportException $exception) {
     // No usable response
+} catch (OneSignalException $exception) {
+    // Any other failure, such as a refused request or a missing key
 }
 ```
 
@@ -268,6 +271,9 @@ Only `null` means the `app_id` from your config. Version 2 refuses an empty or b
 `app_id`. The rule covers the `$appId` argument and `app_id` in the body of `notification()->create()`,
 `device()->create()` and `device()->update()`.
 
+Decide what an empty value means before you replace it with `null`. In an app with tenants, `null` sends the request to
+the app in your config and not to the tenant's. Write `$appId ?: null` only where you want that.
+
 **Find it:** `app_id`, and each app ID you pass that can be an empty string, such as a form field or a database column.
 
 **Before**
@@ -280,8 +286,10 @@ $response = $oneSignal->notification()->getAll((string) $tenantAppId);
 **After**
 
 ```php
-// null means the app_id from your config
-$response = $oneSignal->notification()->getAll($tenantAppId ?: null);
+// A tenant without an app ID gets no request
+if (trim((string) $tenantAppId) !== '') {
+    $response = $oneSignal->notification()->getAll($tenantAppId);
+}
 ```
 
 ### `updateTags()` sends the app API key
@@ -326,6 +334,9 @@ A queued job, mailable, notification or closure that holds one now fails when yo
 driver. Storing one in the cache or a session fails too. This is on purpose: version 1 wrote both keys there in plain
 text, unless you encrypted the job or the session. In a job, take the object in `handle()` instead. Anywhere else,
 create it or get it from the container where you use it. You can make that change while you are still on version 1.
+
+The container builds the object from the keys in your config. If your job held one with other keys or another app ID,
+such as one per tenant, pass the tenant's ID to the job and build the object in `handle()` with that tenant's keys.
 
 Version 2 cannot load what version 1 stored that way (you get a `TypeError`), so let those jobs finish and remove such
 cache and session entries before the upgrade. The keys stay readable in what is left, such as failed jobs and backups,
@@ -409,13 +420,19 @@ foreach ($tenants as $tenant) {
 **After**
 
 ```php
+use Kodjunkie\OnesignalPhpSdk\Exceptions\OneSignalException;
 use Kodjunkie\OnesignalPhpSdk\OneSignal;
 
 foreach ($tenants as $tenant) {
     config(['onesignal.api_key' => $tenant->onesignal_api_key]);
     app()->forgetInstance(OneSignal::class);
 
-    \OneSignal::notification()->create($tenant->notification());
+    try {
+        \OneSignal::notification()->create($tenant->notification());
+    } catch (OneSignalException $exception) {
+        // A refused request throws now. Go on with the other tenants
+        report($exception);
+    }
 }
 ```
 
@@ -500,7 +517,7 @@ now, because the SDK treats what your client returns as a success. The full list
 [Using your own HTTP client](https://github.com/kodjunkie/onesignal-php-sdk/blob/master/docs/README.md#http-client).
 
 If your client wraps another one, pass the key on: call `withAuthKey($key)` on the wrapped client too, and keep what it
-returns in your copy (`$copy->client = $this->client->withAuthKey($key);`).
+returns in your copy (`$copy->client = $this->client->withAuthKey($key);`). That property cannot be `readonly`.
 
 **Find it:** `implements ClientInterface`, `setAuthKey` and `getAuthKey`.
 
